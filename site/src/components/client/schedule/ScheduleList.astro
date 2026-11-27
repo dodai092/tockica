@@ -298,9 +298,11 @@ const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays
   function setup(root: HTMLElement) {
     const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const all = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
-    const strips = all('[data-week-strip]');
-    const weeks = strips.map((s) => s.dataset.weekStrip!);
-    const panels = all('[data-day-panel]');
+    let strips = all('[data-week-strip]');
+    let weeks = strips.map((s) => s.dataset.weekStrip!);
+    let panels = all('[data-day-panel]');
+    // A day asked for before its week exists, for example the one carried over a language switch.
+    let asked: string | undefined;
     const timeFormat = new Intl.DateTimeFormat(root.dataset.locale, {
       hour: '2-digit',
       minute: '2-digit',
@@ -355,7 +357,10 @@ const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays
 
     function select(day: string, animate = true) {
       const panel = panels.find((p) => p.dataset.dayPanel === day);
-      if (!panel) return;
+      if (!panel) {
+        asked = day;
+        return;
+      }
       const before = selected;
       selected = day;
       const monday = mondayOf(day);
@@ -427,8 +432,66 @@ const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays
       for (const p of panels) p.toggleAttribute('data-today', p.dataset.dayPanel === today);
     };
 
-    function render(classes: NextClass[]) {
+    // The page is built with the sample's weeks. The app's classes can fall in others, so a live feed decides which
+    // weeks there are. New ones are copies of a built week with the dates changed, so they look the same.
+    const utc = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
+    const dateFormat = (options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat(root.dataset.locale, { ...options, timeZone: 'UTC' });
+    const weekRange = dateFormat({ day: 'numeric', month: 'numeric' });
+    const shortDay = dateFormat({ weekday: 'short' });
+    const longDay = dateFormat({ weekday: 'long', day: 'numeric', month: 'long' });
+    const dayDigits = dateFormat({ day: 'numeric' });
+    const dayNumber = (day: string) => dayDigits.formatToParts(utc(day)).find((p) => p.type === 'day')?.value ?? '';
+
+    function weekCopy(strip: HTMLElement, sheets: HTMLElement[], monday: string) {
+      const copy = strip.cloneNode(true) as HTMLElement;
+      copy.dataset.weekStrip = monday;
+      copy.dataset.label = weekRange.formatRange(utc(monday), utc(addDays(monday, 6)));
+      copy.hidden = true;
+      copy.removeAttribute('data-ind');
+      copy.querySelector('[data-day-ind]')!.removeAttribute('style');
+      copy.querySelectorAll<HTMLElement>('[data-day]').forEach((b, i) => {
+        const day = addDays(monday, i);
+        b.dataset.day = day;
+        b.setAttribute('aria-pressed', 'false');
+        const [name, number] = b.querySelectorAll(':scope > span');
+        name.textContent = shortDay.format(utc(day));
+        number.textContent = dayNumber(day);
+      });
+      const days = sheets.map((sheet, i) => {
+        const day = addDays(monday, i);
+        const panel = sheet.cloneNode(true) as HTMLElement;
+        panel.dataset.dayPanel = day;
+        panel.hidden = true;
+        panel.querySelector('[data-sheet-head] > span')!.textContent = longDay.format(utc(day));
+        const [number, name] = panel.querySelectorAll(':scope > [data-day-head] > span');
+        number.textContent = dayNumber(day);
+        name.firstChild!.textContent = shortDay.format(utc(day));
+        panel.querySelector('[data-rows]')!.replaceChildren();
+        return panel;
+      });
+      return { copy, days };
+    }
+
+    /** Makes the weeks on the page the ones in `days`. True when it had to change them. */
+    function followWeeks(days: string[]) {
+      const wanted = [...new Set(days.map(mondayOf))].sort();
+      if (!strips.length || wanted.join() === weeks.join()) return false;
+      const made = wanted.map((monday) => weekCopy(strips[0], panels.slice(0, 7), monday));
+      const box = q('[data-panels]');
+      for (const w of made) box.before(w.copy);
+      for (const s of strips) s.remove();
+      box.replaceChildren(...made.flatMap((w) => w.days));
+      strips = made.map((w) => w.copy);
+      panels = made.flatMap((w) => w.days);
+      weeks = wanted;
+      indStrip = undefined;
+      return true;
+    }
+
+    function render(classes: NextClass[], live = false) {
       const groups = groupByDay(classes);
+      const moved = live && followWeeks([...groups.keys()]);
       markToday();
       for (const b of all('[data-day]')) drawDots(b.dataset.day!, groups.get(b.dataset.day!) ?? []);
       const wasShowingClasses = onScreen().some((p) => p.querySelector('[data-class-id]'));
@@ -438,6 +501,15 @@ const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays
         const items = rows.length ? rows.map(buildRow) : [list.querySelector('[data-empty]') ?? emptyItem(root)];
         if ([...list.children].map(rowText).join() === items.map(rowText).join()) continue;
         list.replaceChildren(...items);
+      }
+      if (moved) {
+        // The day on screen stays if its week is still there, else the first day with a class.
+        const keep = [asked, selected].find((d) => d && weeks.includes(mondayOf(d)));
+        asked = undefined;
+        const day = keep ?? [...groups.keys()][0];
+        selected = '';
+        select(day, false);
+        return;
       }
       // Everything on screen lost its classes (the last one has started): move on to the next day that has some.
       if (wasShowingClasses && !onScreen().some((p) => groups.has(p.dataset.dayPanel!))) {
@@ -491,7 +563,7 @@ const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays
       if (!res.ok) return;
       const feed = parseSchedule(await res.json(), new Date(), 1000);
       if (!feed || !feed.classes.length) return;
-      current.render(feed.classes);
+      current.render(feed.classes, feed.source !== 'mock');
       publish(feed.classes);
       if (feed.source !== 'mock') root.querySelector('[data-todo]')?.remove();
       root.setAttribute('data-feed-live', feed.source ?? 'app');
@@ -513,6 +585,8 @@ const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays
       if (document.visibilityState === 'visible') void showFeed();
     }, POLL_MS);
   });
+  // The bike sheet asks for fresh seats after a booking or a refusal.
+  document.addEventListener('schedule:refresh', () => void showFeed());
   // Back on the tab after a while: do not wait for the next tick.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void showFeed();

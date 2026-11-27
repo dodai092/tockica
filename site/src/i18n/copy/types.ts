@@ -196,6 +196,31 @@ export type Copy = {
     pendingWaitlist: string;
     pendingContinue: string;
     pendingClear: string;
+    /** Booking on the map. {n} is the bike, {when} the day and time. */
+    booking: {
+      sending: string;
+      slow: string;
+      booked: string;
+      back: string;
+      freeCancel: string;
+      lateCancel: string;
+      unknown: string;
+      check: string;
+      checking: string;
+      notYet: string;
+      notSaved: string;
+      alreadyBooked: string;
+      closedClass: string;
+      noCredit: string;
+      failed: string;
+      waitJoin: string;
+      waitSending: string;
+      waitDone: string;
+      waitUnknown: string;
+      waitNotYet: string;
+      waitNotSaved: string;
+      waitNotFull: string;
+    };
   };
   demoPage: { title: string; description: string; frame: string };
   todoLabel: string;

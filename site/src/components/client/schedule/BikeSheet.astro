@@ -38,6 +38,8 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
   data-taken-text={t.taken_now}
   data-bike-text={t.bike}
   data-waitlist-text={t.waitlist}
+  data-preview-text={t.preview}
+  data-booking={JSON.stringify(t.booking)}
   data-title-map={t.title}
   data-title-login={t.loginTitle}
   data-title-soon={t.soonTitle}
@@ -99,9 +101,16 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
                 aria-pressed="false"
                 aria-label={t.bike.replace('{n}', String(n))}
                 style={`grid-area: ${row} / ${column}`}
-                class="rounded-lg border border-heading transition-colors duration-200 bg-white font-heading text-sm font-bold text-heading hover:bg-gray-100 disabled:cursor-default disabled:border-gray-200 disabled:bg-gray-200 disabled:text-gray-600 disabled:hover:bg-gray-200 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white aria-pressed:hover:bg-primary dark:border-slate-400 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-700 dark:disabled:border-slate-600 dark:disabled:bg-slate-600 dark:disabled:text-slate-300 dark:disabled:hover:bg-slate-600 dark:aria-pressed:border-primary dark:aria-pressed:bg-primary dark:aria-pressed:hover:bg-primary"
+                class="bike-tile rounded-lg border border-heading transition-colors duration-200 bg-white font-heading text-sm font-bold text-heading hover:bg-gray-100 disabled:cursor-default disabled:border-gray-200 disabled:bg-gray-200 disabled:text-gray-600 disabled:hover:bg-gray-200 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white aria-pressed:hover:bg-primary dark:border-slate-400 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-700 dark:disabled:border-slate-600 dark:disabled:bg-slate-600 dark:disabled:text-slate-300 dark:disabled:hover:bg-slate-600 dark:aria-pressed:border-primary dark:aria-pressed:bg-primary dark:aria-pressed:hover:bg-primary"
               >
-                {n}
+                <span data-bike-number>{n}</span>
+                <svg data-bike-check viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+                <span class="bike-ring" aria-hidden="true">
+                  <span class="bike-ring-cut" />
+                  <span class="bike-ring-full" />
+                </span>
               </button>
             );
           })
@@ -119,7 +128,8 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
         class="absolute inset-x-4 bottom-full mx-auto mb-2 w-fit max-w-full rounded-full bg-gray-100 px-3 py-1 text-center text-sm text-default shadow-lg empty:hidden dark:bg-slate-700"
       >
       </p>
-      <p class="mb-2 text-center text-xs text-muted">{t.preview}</p>
+      <p data-book-status role="status" class="mb-2 text-center text-sm font-semibold text-heading empty:hidden"></p>
+      <p data-book-note class="mb-2 text-center text-xs text-muted empty:hidden">{t.preview}</p>
       <button
         type="button"
         data-continue
@@ -128,6 +138,7 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
       >
         {t.pickBike}
       </button>
+      <button type="button" data-book-back hidden class="btn-primary w-full">{t.booking.back}</button>
     </div>
   </div>
 
@@ -162,6 +173,111 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
 </dialog>
 
 <style is:global>
+  /* The bike being booked. A ring goes round it while the app has not answered (the reception tick's ring). When the
+     app confirms, the whole ring lights up once and the number turns into a check on a near-white tile. The turning
+     is a looping motion, an exception to animation-rules 6, and runs only while a booking waits. */
+  .bike-tile {
+    position: relative;
+  }
+  .bike-tile [data-bike-check],
+  .bike-tile .bike-ring {
+    display: none;
+  }
+  .bike-tile[data-state='busy'] .bike-ring,
+  .bike-tile[data-state='done'] .bike-ring {
+    display: block;
+    position: absolute;
+    inset: -4px;
+    border-radius: 0.75rem;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .bike-ring-cut,
+  .bike-ring-full {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .bike-tile[data-state='busy'] .bike-ring-cut {
+    padding: 2px;
+    overflow: hidden;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+  .bike-tile[data-state='busy'] .bike-ring-cut::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 20rem;
+    height: 20rem;
+    margin: -10rem;
+    background: conic-gradient(
+      rgb(247 247 247 / 0.2) 0 30%,
+      rgb(247 247 247 / 0.35) 52%,
+      #f7f7f7 94% 99%,
+      rgb(247 247 247 / 0.2)
+    );
+    animation: bike-ring-turn 0.8s linear infinite;
+  }
+  @keyframes bike-ring-turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .bike-ring-full {
+    border: 2px solid var(--aw-color-text-heading);
+    opacity: 0;
+    transition: opacity 0.2s var(--ease-out);
+  }
+  .bike-tile[data-flash] .bike-ring-full {
+    opacity: 1;
+  }
+  .bike-tile[data-state='done'],
+  .bike-tile[data-state='done']:hover {
+    background: rgb(247 247 247) !important;
+    border-color: rgb(247 247 247) !important;
+    color: rgb(35 42 53) !important;
+  }
+  .bike-tile[data-state='done'] [data-bike-number] {
+    display: none;
+  }
+  .bike-tile[data-state='done'] [data-bike-check] {
+    display: block;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    animation: bike-check-in 0.24s var(--ease-out);
+  }
+  @keyframes bike-check-in {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bike-tile[data-state='busy'] .bike-ring {
+      border: 2px dashed var(--aw-color-text-heading);
+    }
+    .bike-tile[data-state='busy'] .bike-ring-cut,
+    .bike-ring-full {
+      display: none;
+    }
+    .bike-tile[data-state='done'] [data-bike-check] {
+      animation: none;
+    }
+  }
+
   /* Page behind a modal sheet must not scroll (iOS chains scroll to it). The gutter stays so desktop does not shift. */
   html:has(dialog[data-bike-sheet][open]) {
     overflow: hidden;
@@ -172,7 +288,9 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
 <script>
   import { clearChoice, loadChoice, saveChoice } from '~/lib/booking-choice';
   import { bindLoginForms } from '~/lib/login-form';
-  import { currentUser, onLoginChange, restore } from '~/lib/login-state';
+  import { currentUser, forget, onLoginChange, restore } from '~/lib/login-state';
+  import { bookBike, joinWaitlist, readMine } from '~/lib/booking';
+  import type { Outcome } from '~/lib/booking';
   import { STUDIO_ZONE } from '~/lib/schedule-days';
   import type { NextClass } from '~/lib/schedule-feed';
   import { fadeIn, fadeOut, pop, release } from '~/lib/motion.js';
@@ -215,16 +333,197 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
     if (text) void fadeIn(el, 4, 200);
   }
 
+  // Booking is real only on the app's own schedule. On the sample one the sheet ends in the "opens soon" notice.
+  const isLive = () => document.querySelector<HTMLElement>('[data-schedule]')?.dataset.feedLive === 'app';
+  const isFull = (c: NextClass) => c.takenBikes.length >= c.capacity;
+  const words = (sheet: HTMLElement) => JSON.parse(sheet.dataset.booking ?? '{}') as Record<string, string>;
+
+  // One press that has not ended yet, or has just been confirmed, by class. It outlives the sheet: closing and
+  // opening again shows the same booking and cannot send it twice. `bike` is null for the waiting list.
+  type Attempt = {
+    bike: number | null;
+    phase: 'busy' | 'unknown' | 'checking' | 'done';
+    sentAt: number;
+    slow?: boolean;
+    notYet?: boolean;
+    flash?: boolean;
+  };
+  const attempts = new Map<string, Attempt>();
+  // Why the last press did not book, for the class on screen.
+  let refusal = '';
+  // After this long the server has given up on a request, so a booking that does not show was not saved.
+  const SETTLED_MS = 70_000;
+  const SLOW_MS = 8_000;
+  const CANCEL_MS = 6 * 3600_000;
+
+  const current = () => (openId ? attempts.get(openId) : undefined);
+
   function showPick(sheet: HTMLElement) {
+    const c = find();
     const go = sheet.querySelector<HTMLButtonElement>('[data-continue]')!;
-    go.disabled = picked === null;
-    go.textContent = picked === null ? (sheet.dataset.pickText ?? '') : fill(sheet.dataset.continueText, picked);
+    const back = sheet.querySelector<HTMLButtonElement>('[data-book-back]')!;
+    const status = sheet.querySelector<HTMLElement>('[data-book-status]')!;
+    const note = sheet.querySelector<HTMLElement>('[data-book-note]')!;
+    const t = words(sheet);
+    const a = current();
+    const live = isLive();
+    const waiting = a ? a.bike === null : !!c && live && isFull(c);
+    const pick = (key: string, waitKey: string) => fill(t[waiting ? waitKey : key], a?.bike ?? 0);
+
+    let said = refusal;
+    if (a?.phase === 'busy') said = pick('sending', 'waitSending') + (a.slow ? ` ${t.slow}` : '');
+    if (a?.phase === 'unknown') said = a.notYet ? pick('notYet', 'waitNotYet') : pick('unknown', 'waitUnknown');
+    if (a?.phase === 'checking') said = t.checking;
+    if (a?.phase === 'done') said = pick('booked', 'waitDone');
+    if (status.textContent !== said) status.textContent = said;
+
+    let noted = sheet.dataset.previewText ?? '';
+    if (live) {
+      const freeUntil = c ? Date.parse(c.startsAt) - CANCEL_MS : 0;
+      const free = () =>
+        t.freeCancel.replace(
+          '{when}',
+          when(sheet.dataset.locale, { ...c!, startsAt: new Date(freeUntil).toISOString() })
+        );
+      noted = '';
+      if (c && !waiting && (!a || a.phase === 'done')) noted = Date.now() < freeUntil ? free() : t.lateCancel;
+    }
+    if (note.textContent !== noted) note.textContent = noted;
+
+    back.hidden = a?.phase !== 'done';
+    go.hidden = a?.phase === 'done';
+    if (a?.phase === 'unknown') {
+      go.disabled = false;
+      go.textContent = t.check;
+    } else if (waiting) {
+      go.disabled = !!a;
+      go.textContent = t.waitJoin;
+    } else {
+      const n = a ? a.bike : picked;
+      go.disabled = !!a || n === null;
+      go.textContent = n === null ? (sheet.dataset.pickText ?? '') : fill(sheet.dataset.continueText, n);
+    }
+  }
+
+  function showAttempt(sheet: HTMLElement, a: Attempt) {
+    for (const b of sheet.querySelectorAll<HTMLButtonElement>('button[data-bike]')) {
+      const mine = Number(b.dataset.bike) === a.bike;
+      // The chosen bike keeps its colour: it is locked by the click handler, not by `disabled`, which greys it.
+      b.disabled = !mine;
+      b.setAttribute('aria-pressed', String(mine));
+      b.toggleAttribute('aria-disabled', mine);
+      b.toggleAttribute('data-flash', mine && !!a.flash);
+      if (mine) b.dataset.state = a.phase === 'done' ? 'done' : a.phase === 'unknown' ? 'unknown' : 'busy';
+      else delete b.dataset.state;
+    }
+    showPick(sheet);
+  }
+
+  /** Draws the sheet again if it is showing this class. */
+  function redraw(classId: string) {
+    const sheet = sheetEl();
+    if (sheet?.open && openId === classId) sync(sheet);
+  }
+
+  const askForSeats = () => document.dispatchEvent(new CustomEvent('schedule:refresh'));
+
+  function booked(classId: string, a: Attempt) {
+    a.phase = 'done';
+    a.flash = true;
+    clearChoice();
+    refreshPending();
+    redraw(classId);
+    window.setTimeout(() => {
+      a.flash = false;
+      redraw(classId);
+    }, 650);
+    askForSeats();
+  }
+
+  function signedOut(classId: string) {
+    attempts.delete(classId);
+    forget();
+    const sheet = sheetEl();
+    if (sheet?.open && openId === classId) {
+      sync(sheet);
+      void show(sheet, 'login', true);
+    }
+  }
+
+  const REFUSALS: Record<string, string> = {
+    already_booked: 'alreadyBooked',
+    not_bookable: 'closedClass',
+    no_class: 'closedClass',
+    no_credit: 'noCredit',
+    not_full: 'waitNotFull',
+  };
+
+  function refused(classId: string, a: Attempt, code: string) {
+    attempts.delete(classId);
+    const sheet = sheetEl();
+    const c = classes.find((x) => x.id === classId);
+    // Shown at once. The next read of the schedule confirms it.
+    if (code === 'bike_taken' && a.bike !== null && c && !c.takenBikes.includes(a.bike))
+      c.takenBikes = [...c.takenBikes, a.bike];
+    if (sheet?.open && openId === classId) {
+      const t = words(sheet);
+      if (code === 'booking_not_open') refusal = sheet.dataset.previewText ?? '';
+      else if (code !== 'bike_taken') refusal = t[REFUSALS[code] ?? 'failed'];
+      sync(sheet); // a taken bike is unpicked here, with its message
+    }
+    askForSeats();
+  }
+
+  async function send(classId: string, bike: number | null) {
+    const a: Attempt = { bike, phase: 'busy', sentAt: Date.now() };
+    attempts.set(classId, a);
+    refusal = '';
+    redraw(classId);
+    const slow = window.setTimeout(() => {
+      a.slow = true;
+      redraw(classId);
+    }, SLOW_MS);
+    const out: Outcome = bike === null ? await joinWaitlist(classId) : await bookBike(classId, bike);
+    window.clearTimeout(slow);
+    if (out.kind === 'ok') return booked(classId, a);
+    if (out.kind === 'signed-out') return signedOut(classId);
+    if (out.kind === 'refused') return refused(classId, a, out.code);
+    a.phase = 'unknown';
+    redraw(classId);
+  }
+
+  // "Check again" only reads. It never sends the booking a second time.
+  async function check(classId: string, a: Attempt) {
+    a.phase = 'checking';
+    redraw(classId);
+    const mine = await readMine();
+    if (mine === 'signed-out') return signedOut(classId);
+    if (mine) {
+      const found = (a.bike === null ? mine.waitlist : mine.bookings).find((x) => x.classId === classId);
+      if (found) {
+        if ('bikeNo' in found) a.bike = found.bikeNo as number;
+        return booked(classId, a);
+      }
+      if (Date.now() - a.sentAt > SETTLED_MS) {
+        attempts.delete(classId);
+        const sheet = sheetEl();
+        if (sheet) refusal = words(sheet)[a.bike === null ? 'waitNotSaved' : 'notSaved'];
+        askForSeats();
+        return redraw(classId);
+      }
+      a.notYet = true;
+    }
+    a.phase = 'unknown';
+    redraw(classId);
   }
 
   // Updates the buttons in place (never rebuilds the grid, so focus stays). A picked bike that is now taken is dropped.
   function sync(sheet: HTMLElement) {
     const c = find();
     if (!c) return;
+    if (!sheet.querySelector<HTMLElement>('[data-step="map"]')!.hidden) setTitle(sheet, 'map');
+    const a = current();
+    if (a) return showAttempt(sheet, a);
     let lost: number | null = null;
     const focused = document.activeElement; // disabling a button drops its focus, so note it first
     for (const b of sheet.querySelectorAll<HTMLButtonElement>('button[data-bike]')) {
@@ -232,6 +531,9 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
       b.disabled = n > c.capacity || c.takenBikes.includes(n);
       if (b.disabled && n === picked) lost = n;
       b.setAttribute('aria-pressed', String(!b.disabled && n === picked));
+      b.removeAttribute('aria-disabled');
+      b.removeAttribute('data-flash');
+      delete b.dataset.state;
     }
     if (lost !== null) {
       picked = null;
@@ -243,6 +545,15 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
   }
 
   const stepEls = (sheet: HTMLElement) => [...sheet.querySelectorAll<HTMLElement>('[data-step]')];
+
+  // A full class on the live schedule is the waiting list. The feed can change that while the sheet is open.
+  function setTitle(sheet: HTMLElement, step: Step) {
+    const c = find();
+    const waitingList = step === 'map' && !!c && isLive() && isFull(c) && current()?.bike == null;
+    sheet.querySelector('[data-sheet-title]')!.textContent = waitingList
+      ? (sheet.dataset.waitlistText ?? '')
+      : (sheet.dataset[`title${step[0].toUpperCase()}${step.slice(1)}`] ?? '');
+  }
 
   function summarise(sheet: HTMLElement) {
     const text = picked === null ? sheet.dataset.waitlistText : fill(sheet.dataset.bikeText, picked);
@@ -260,8 +571,7 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
     const from = steps.find((s) => !s.hidden && s !== to);
     for (const s of steps) s.getAnimations().forEach((a) => a.cancel());
     summarise(sheet);
-    sheet.querySelector('[data-sheet-title]')!.textContent =
-      sheet.dataset[`title${step[0].toUpperCase()}${step.slice(1)}`] ?? '';
+    setTitle(sheet, step);
     if (from && animate) {
       await fadeOut(from);
       if (run !== stepRun) return;
@@ -283,19 +593,31 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
     sheet.querySelector('[data-sheet-close]')!.addEventListener('click', () => void closeSheet(sheet));
     sheet.querySelector('[data-bike-grid]')!.addEventListener('click', (e) => {
       const b = (e.target as Element).closest<HTMLButtonElement>('button[data-bike]');
-      if (!b || b.disabled) return;
+      if (!b || b.disabled || current()) return;
       picked = Number(b.dataset.bike);
+      refusal = '';
       say(sheet, '');
       sync(sheet);
       void pop(b, 0.85);
     });
     sheet.querySelector('[data-continue]')!.addEventListener('click', () => {
       const c = find();
-      if (!c || picked === null) return;
-      saveChoice({ classId: c.id, startsAt: c.startsAt, bike: picked });
+      if (!c) return;
+      const a = current();
+      if (a) {
+        if (a.phase === 'unknown') void check(c.id, a);
+        return;
+      }
+      const live = isLive();
+      const waiting = live && isFull(c);
+      if (!waiting && picked === null) return;
+      saveChoice({ classId: c.id, startsAt: c.startsAt, bike: waiting ? null : picked });
       refreshPending();
-      void show(sheet, currentUser() ? 'soon' : 'login', true);
+      if (!currentUser()) void show(sheet, 'login', true);
+      else if (live) void send(c.id, waiting ? null : picked);
+      else void show(sheet, 'soon', true);
     });
+    sheet.querySelector('[data-book-back]')!.addEventListener('click', () => void closeSheet(sheet));
     sheet.querySelector('[data-back-to-map]')!.addEventListener('click', () => void show(sheet, 'map', true));
     sheet.querySelector('[data-change-bike]')!.addEventListener('click', () => void show(sheet, 'map', true));
     sheet.querySelector('[data-back-to-schedule]')!.addEventListener('click', () => void closeSheet(sheet));
@@ -303,6 +625,8 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
     sheet.addEventListener('close', () => {
       const id = openId;
       openId = null;
+      // A confirmed booking has been seen. One still waiting stays, for when the sheet opens again.
+      if (id && attempts.get(id)?.phase === 'done') attempts.delete(id);
       if (id && (!document.activeElement || document.activeElement === document.body))
         document
           .querySelector<HTMLElement>(
@@ -318,7 +642,8 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
     if (!sheet || sheet.open) return;
     bind(sheet);
     openId = c.id;
-    picked = bike;
+    picked = attempts.get(c.id)?.bike ?? bike;
+    refusal = '';
     say(sheet, '');
     const meta = `${when(sheet.dataset.locale, c)} \u00b7 ${c.instructor} \u00b7 ${c.themeName ?? c.name}`;
     sheet.querySelector('[data-sheet-meta]')!.textContent = meta;
@@ -326,8 +651,8 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
     sheet.querySelector<HTMLFormElement>('[data-login-form]')!.reset();
     sheet.querySelector('[data-login-error]')!.textContent = '';
     sync(sheet); // drops a kept bike that is taken now, and says so
-    // Already signed in: the login step is skipped.
-    const target = step === 'login' && currentUser() ? 'soon' : step;
+    // Live: the map is where the press happens, also after signing in. Sample: signed in, the login step is skipped.
+    const target = isLive() ? 'map' : step === 'login' && currentUser() ? 'soon' : step;
     void show(sheet, step === 'login' && bike !== null && picked === null ? 'map' : target, false);
     openSheet(sheet);
   }
@@ -363,8 +688,11 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
   // A login made in this sheet's login step moves on to the notice. A change while the step is not showing does nothing.
   onLoginChange((user) => {
     const sheet = sheetEl();
-    if (user && sheet?.open && !sheet.querySelector<HTMLElement>('[data-step="login"]')!.hidden)
-      void show(sheet, 'soon', true);
+    if (user && sheet?.open && !sheet.querySelector<HTMLElement>('[data-step="login"]')!.hidden) {
+      // Live: back to the map with the pick. Nothing is booked until the rider presses.
+      void show(sheet, isLive() ? 'map' : 'soon', true);
+      sync(sheet);
+    }
   });
   bindLoginForms();
   void restore();
@@ -380,7 +708,8 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
     const { classId, full } = (e as CustomEvent<{ classId: string; full: boolean }>).detail;
     const c = classes.find((x) => x.id === classId);
     if (!c) return;
-    // A full class has no map to pick from: the waiting list goes straight to the login step.
+    // A full class has no map to pick from. On the sample schedule the waiting list goes straight to the login step,
+    // on the live one it opens on the map with the button to join.
     if (full) {
       saveChoice({ classId: c.id, startsAt: c.startsAt, bike: null });
       refreshPending();

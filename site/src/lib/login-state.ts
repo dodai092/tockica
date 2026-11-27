@@ -37,6 +37,13 @@ export async function signOut(): Promise<boolean> {
   return true;
 }
 
+/** The app says the session is over: forget it here too. */
+export function forget(): void {
+  me = null;
+  clearHint();
+  announce();
+}
+
 /** Once per page load: a browser with the login flag asks whether the cookie still holds. */
 export async function restore(): Promise<void> {
   if (restored) return;
