@@ -170,5 +170,13 @@
   {
     "path": "/en/waitlist-thanks/",
     "kind": "noindex"
+  },
+  {
+    "path": "/moj-racun/",
+    "kind": "noindex"
+  },
+  {
+    "path": "/en/my-account/",
+    "kind": "noindex"
   }
 ]

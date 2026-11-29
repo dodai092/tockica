@@ -46,8 +46,9 @@ test('every route has an HR and EN path with no trailing slash except home', () 
   assert.equal(pathFor('home', 'en'), '/en');
 });
 
-test('route table lists the eleven agreed pages and the booking demo', () => {
+test('route table lists the agreed pages, the booking demo and the account page', () => {
   assert.deepEqual([...routeKeys].sort(), [
+    'account',
     'contact',
     'demo',
     'firstTime',

@@ -1,0 +1,476 @@
+---
+// "Moj račun": the rider's own page (option B, next class first, 2026-11-27). Upcoming bookings with cancel, waiting
+// list places, details and log out, from the app's /api/bookings. Signed out it shows the login form, and a browser
+// that never logged in asks the app nothing. Credits, past rides and marketing consent wait for the app to serve them.
+import Page from '~/components/client/Page.astro';
+import LoginForm from '~/components/client/LoginForm.astro';
+import { getCopy, pathFor } from '~/i18n';
+import type { Lang } from '~/i18n';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const copy = getCopy(lang);
+const t = copy.accountPage;
+const { slow, check, checking, freeCancel, lateCancel } = copy.bikeSheet.booking;
+const words = {
+  ...t,
+  slow,
+  check,
+  checking,
+  freeCancel,
+  lateCancel,
+  bikeLabel: copy.bikeSheet.bike,
+  logout: copy.login.logout,
+  unavailable: copy.login.errors.unavailable,
+};
+---
+
+<Page lang={lang} route="account" title={t.title} description={t.description} noindex>
+  <section
+    data-account
+    data-locale={lang === 'hr' ? 'hr-HR' : 'en-GB'}
+    data-schedule-href={pathFor('schedule', lang)}
+    data-words={JSON.stringify(words)}
+    class="mx-auto max-w-4xl px-4 py-10 sm:px-6 md:py-16"
+  >
+    <h1 class="text-4xl font-extrabold tracking-tight text-heading md:text-5xl">{t.title}</h1>
+    <p data-account-greeting class="mt-2 text-muted empty:hidden"></p>
+    <p
+      data-account-status
+      role="status"
+      tabindex="-1"
+      class="mt-4 rounded-lg bg-gray-200 px-4 py-3 font-semibold text-heading empty:hidden dark:bg-slate-700"
+    >
+    </p>
+
+    <p data-view="loading" class="mt-6 text-muted">{t.loading}</p>
+    <div data-view="login" hidden class="mt-4 max-w-md">
+      <p class="text-default">{copy.login.intro}</p>
+      <LoginForm lang={lang} />
+    </div>
+    <div data-view="unavailable" hidden class="mt-6 max-w-md">
+      <p class="text-default">{copy.login.errors.unavailable}</p>
+      <button type="button" data-retry class="btn-primary mt-4 w-full">{t.retry}</button>
+    </div>
+    <div data-view="content" hidden class="mt-6 grid items-start gap-6"></div>
+  </section>
+</Page>
+
+<script>
+  import { cancelBooking, leaveWaitlist, readMine } from '~/lib/booking';
+  import type { Mine, MyBooking, Outcome } from '~/lib/booking';
+  import { classDayTime, classWhen } from '~/lib/class-when';
+  import { hasHint } from '~/lib/login';
+  import { bindLoginForms } from '~/lib/login-form';
+  import { currentUser, forget, restore, signOut } from '~/lib/login-state';
+
+  type Words = Record<string, string>;
+  type Waiting = Mine['waitlist'][number];
+  // The one cancel or leave in hand. `key` is the booking's id or the waiting list's class id. It outlives the page's
+  // DOM, so leaving and coming back cannot send it twice.
+  type Act = {
+    kind: 'cancel' | 'leave';
+    key: string;
+    startsAt: string;
+    phase: 'asking' | 'busy' | 'unknown' | 'checking';
+    sentAt: number;
+    slow?: boolean;
+    notYet?: boolean;
+  };
+
+  // The same two limits as booking: after 8 s say it is still going, after 70 s the server has given up.
+  const SLOW_MS = 8_000;
+  const SETTLED_MS = 70_000;
+
+  let data: Mine | null = null;
+  let act: Act | undefined;
+  // What the last cancel or leave came to.
+  let result = '';
+  let view: 'loading' | 'login' | 'unavailable' | 'content' = 'loading';
+  // Counts reads, so a slow one cannot overwrite a newer one or bring back a rider who has logged out.
+  let reading = 0;
+
+  const root = () => document.querySelector<HTMLElement>('[data-account]');
+  const words = () => JSON.parse(root()?.dataset.words ?? '{}') as Words;
+  const locale = () => root()?.dataset.locale;
+  const fill = (text: string, key: string, value: string | number) => text.replace(`{${key}}`, String(value));
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', ...children: (Node | string)[]) {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.append(...children);
+    return node;
+  }
+
+  function button(text: string, attr: string, solid = false, extra = 'w-auto') {
+    const b = el(
+      'button',
+      `${solid ? 'btn-primary' : 'btn-secondary'} min-h-11 px-4 py-2 text-sm font-semibold ${extra}`,
+      text
+    );
+    b.type = 'button';
+    b.setAttribute(attr, '');
+    b.classList.add('disabled:cursor-default', 'disabled:opacity-40');
+    return b;
+  }
+
+  const heading = (text: string) => el('h2', 'mb-2 text-base font-bold text-heading', text);
+  const card = 'rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-800';
+  const rows = 'divide-y divide-gray-200 rounded-2xl bg-white shadow-sm dark:divide-slate-700 dark:bg-slate-800';
+
+  /** What the item being cancelled or left says right now. */
+  function actText(a: Act, t: Words): string {
+    const cancel = a.kind === 'cancel';
+    if (a.phase === 'busy') return (cancel ? t.sending : t.leaving) + (a.slow ? ` ${t.slow}` : '');
+    if (a.phase === 'checking') return t.checking;
+    if (a.phase === 'unknown') {
+      if (a.notYet) return cancel ? t.notYet : t.leaveNotYet;
+      return cancel ? t.unknown : t.leaveUnknown;
+    }
+    return '';
+  }
+
+  /** The panel under an item while it is being cancelled or left. The status line reads the same text out. */
+  function progress(a: Act, t: Words) {
+    const box = el('div', 'mt-3 border-t border-gray-200 pt-3 dark:border-slate-700');
+    const text = el('p', 'text-sm font-semibold text-heading', actText(a, t));
+    text.setAttribute('aria-hidden', 'true');
+    box.append(text);
+    if (a.phase === 'unknown' || a.phase === 'checking') {
+      const check = button(t.check, 'data-check', true, 'mt-3 w-full');
+      check.disabled = a.phase === 'checking';
+      box.append(check);
+    }
+    return box;
+  }
+
+  function question(b: MyBooking, t: Words) {
+    const late = Date.now() > Date.parse(b.cancelFreeUntil);
+    const text = el(
+      'p',
+      `text-sm text-heading ${late ? 'font-bold' : ''}`,
+      fill(late ? t.askLate : t.askFree, 'n', b.bikeNo)
+    );
+    const both = el(
+      'div',
+      'mt-3 grid grid-cols-2 gap-3',
+      button(t.keep, 'data-keep', false, 'w-full'),
+      button(t.yes, 'data-yes', true, 'w-full')
+    );
+    return el('div', 'mt-3 border-t border-gray-200 pt-3 dark:border-slate-700', text, both);
+  }
+
+  /** The cancel button of one booking, or what has taken its place. */
+  function cancelArea(b: MyBooking, t: Words, label: string, extra: string) {
+    const mine = act?.key === b.id ? act : undefined;
+    if (mine) return { button: null, panel: mine.phase === 'asking' ? question(b, t) : progress(mine, t) };
+    const ask = button(label, 'data-ask', false, extra);
+    ask.disabled = !!act && act.phase !== 'asking';
+    return { button: ask, panel: null };
+  }
+
+  function nextCard(b: MyBooking, t: Words) {
+    const [day, time] = classDayTime(locale(), b.startsAt);
+    const bike = el(
+      'div',
+      'flex h-16 w-16 flex-none flex-col items-center justify-center rounded-xl bg-(--aw-color-btn) text-(--aw-color-btn-text)',
+      el('span', 'font-heading text-2xl font-extrabold leading-none', String(b.bikeNo)),
+      el('span', 'mt-1 text-[0.625rem] uppercase tracking-wider', t.bikeWord)
+    );
+    bike.setAttribute('role', 'img');
+    bike.setAttribute('aria-label', fill(t.bikeLabel, 'n', b.bikeNo));
+    const when = el(
+      'p',
+      'font-heading text-3xl font-extrabold leading-tight text-heading',
+      el('span', 'block', day),
+      el('span', 'block', time)
+    );
+    const free = Date.now() <= Date.parse(b.cancelFreeUntil);
+    const note = free ? fill(t.freeCancel, 'when', classWhen(locale(), b.cancelFreeUntil)) : t.lateCancel;
+    const area = cancelArea(b, t, t.cancelNext, 'mt-3 w-full');
+    const section = el(
+      'section',
+      card,
+      el('p', 'text-sm text-muted', t.next),
+      el('div', 'mt-1 flex items-center justify-between gap-3', when, bike),
+      el('p', 'mt-1 font-semibold text-heading', `${b.name} · ${b.instructor}`),
+      el('p', 'text-sm text-muted', note),
+      (area.button ?? area.panel)!
+    );
+    section.dataset.next = '';
+    section.dataset.booking = b.id;
+    return section;
+  }
+
+  function row(title: string, sub: string, trail: HTMLElement | null, panel: HTMLElement | null) {
+    const text = el(
+      'div',
+      'min-w-0 flex-1',
+      el('p', 'font-semibold text-heading', title),
+      el('p', 'text-sm text-muted', sub)
+    );
+    const line = el('div', 'flex items-center gap-3', text);
+    if (trail) line.append(trail);
+    const item = el('li', 'p-4', line);
+    if (panel) item.append(panel);
+    return item;
+  }
+
+  function bookingRow(b: MyBooking, t: Words) {
+    const area = cancelArea(b, t, t.cancel, 'w-auto flex-none');
+    const item = row(
+      classWhen(locale(), b.startsAt),
+      `${b.name} · ${fill(t.bikeLabel, 'n', b.bikeNo)} · ${b.instructor}`,
+      area.button,
+      area.panel
+    );
+    item.dataset.booking = b.id;
+    return item;
+  }
+
+  function waitingRow(w: Waiting, t: Words) {
+    const mine = act?.kind === 'leave' && act.key === w.classId ? act : undefined;
+    let leave: HTMLButtonElement | null = null;
+    if (!mine) {
+      leave = button(t.leave, 'data-leave', false, 'w-auto flex-none');
+      leave.disabled = !!act && act.phase !== 'asking';
+    }
+    const item = row(
+      classWhen(locale(), w.startsAt),
+      `${w.name} · ${w.instructor}`,
+      leave,
+      mine ? progress(mine, t) : null
+    );
+    item.dataset.waiting = w.classId;
+    return item;
+  }
+
+  function draw() {
+    const page = root();
+    if (!page) return;
+    const t = words();
+    const user = currentUser();
+    for (const v of page.querySelectorAll<HTMLElement>('[data-view]')) v.hidden = v.dataset.view !== view;
+    page.querySelector('[data-account-greeting]')!.textContent =
+      view === 'content' && user ? fill(t.greeting, 'name', user.firstName) : '';
+
+    // While something is in hand the item shows the words, and this line only reads them out.
+    const status = page.querySelector<HTMLElement>('[data-account-status]')!;
+    const going = act && act.phase !== 'asking' ? actText(act, t) : '';
+    const said = going || result;
+    status.classList.toggle('sr-only', !!going);
+    if (status.textContent !== said) status.textContent = said;
+
+    const content = page.querySelector<HTMLElement>('[data-view="content"]')!;
+    if (view !== 'content' || !data) return content.replaceChildren();
+    const [first, ...rest] = data.bookings;
+    const main = el('div', 'flex flex-col gap-6');
+    if (first) main.append(nextCard(first, t));
+    else if (!data.waitlist.length) {
+      const link = el('a', 'btn-primary mt-3 flex w-full justify-center', t.toSchedule);
+      link.href = page.dataset.scheduleHref!;
+      main.append(el('div', `${card} text-center`, el('p', 'font-semibold text-heading', t.empty), link));
+    }
+    if (rest.length)
+      main.append(el('section', '', heading(t.upcoming), el('ul', rows, ...rest.map((b) => bookingRow(b, t)))));
+
+    const side = el('div', 'flex flex-col gap-6');
+    if (data.waitlist.length)
+      side.append(
+        el('section', '', heading(t.waitlist), el('ul', rows, ...data.waitlist.map((w) => waitingRow(w, t))))
+      );
+    if (user)
+      side.append(
+        el(
+          'section',
+          '',
+          heading(t.details),
+          el(
+            'div',
+            card,
+            el('p', 'font-semibold text-heading', `${user.firstName} ${user.lastName}`),
+            el('p', 'break-all text-sm text-muted', user.email)
+          )
+        )
+      );
+    side.append(button(t.logout, 'data-logout', false, 'w-full'));
+
+    const columns = main.childElementCount > 0;
+    content.classList.toggle('lg:grid-cols-[1.35fr_1fr]', columns);
+    content.replaceChildren(...(columns ? [main, side] : [side]));
+  }
+
+  const focus = (selector: string) => root()?.querySelector<HTMLElement>(selector)?.focus();
+  const itemSelector = (a: { kind: Act['kind']; key: string }) =>
+    a.kind === 'cancel' ? `[data-booking="${a.key}"]` : `[data-waiting="${a.key}"]`;
+
+  /** Something is over: say what happened and bring it into view. */
+  function finish(text: string) {
+    act = undefined;
+    result = text;
+    draw();
+    focus('[data-account-status]');
+  }
+
+  function signedOut() {
+    reading += 1;
+    data = null;
+    act = undefined;
+    result = '';
+    view = 'login';
+    draw();
+  }
+
+  function sessionOver() {
+    signedOut();
+    forget();
+  }
+
+  /** Reads the rider's list. A read that fails keeps what is on screen, or says the page is unavailable. */
+  async function load() {
+    if (!root()) return;
+    if (!currentUser() && !hasHint()) return signedOut();
+    const mine = ++reading;
+    if (!data) {
+      view = 'loading';
+      draw();
+    }
+    const list = await readMine();
+    if (mine !== reading) return;
+    if (list === 'signed-out') return sessionOver();
+    if (list) data = list;
+    view = data ? 'content' : 'unavailable';
+    draw();
+  }
+
+  function doneText(a: Act, t: Words, outcome: Outcome & { kind: 'ok' }) {
+    if (a.kind === 'leave') return t.left;
+    if (outcome.status === 'late_cancel') return t.doneLate;
+    return outcome.status === 'cancelled' ? t.done : t.doneUnsure;
+  }
+
+  function dropItem(a: Act) {
+    if (!data) return;
+    if (a.kind === 'cancel') data.bookings = data.bookings.filter((b) => b.id !== a.key);
+    else data.waitlist = data.waitlist.filter((w) => w.classId !== a.key);
+  }
+
+  async function send(a: Act) {
+    a.phase = 'busy';
+    a.sentAt = Date.now();
+    result = '';
+    draw();
+    focus('[data-account-status]');
+    const slow = window.setTimeout(() => {
+      a.slow = true;
+      if (act === a) draw();
+    }, SLOW_MS);
+    const outcome = await (a.kind === 'cancel' ? cancelBooking(a.key) : leaveWaitlist(a.key));
+    window.clearTimeout(slow);
+    // Logged out meanwhile.
+    if (act !== a) return;
+    const t = words();
+    if (outcome.kind === 'signed-out') return sessionOver();
+    if (outcome.kind === 'unknown') {
+      a.phase = 'unknown';
+      draw();
+      return focus('[data-check]');
+    }
+    if (outcome.kind === 'ok') {
+      dropItem(a);
+      finish(doneText(a, t, outcome));
+    } else finish(outcome.code === 'not_cancellable' || outcome.code === 'no_booking' ? t.gone : t.failed);
+    void load();
+  }
+
+  /** After a lost answer: reads the list and nothing else. */
+  async function check(a: Act) {
+    a.phase = 'checking';
+    draw();
+    const list = await readMine();
+    if (act !== a) return;
+    if (list === 'signed-out') return sessionOver();
+    const t = words();
+    if (!list) {
+      a.phase = 'unknown';
+      draw();
+      return focus('[data-check]');
+    }
+    reading += 1;
+    data = list;
+    const there =
+      a.kind === 'cancel' ? list.bookings.some((b) => b.id === a.key) : list.waitlist.some((w) => w.classId === a.key);
+    if (!there) {
+      // A class that has started drops off the list too, so then it proves nothing.
+      if (a.kind === 'cancel') return finish(Date.now() < Date.parse(a.startsAt) ? t.doneUnsure : t.gone);
+      return finish(t.left);
+    }
+    if (Date.now() - a.sentAt > SETTLED_MS) return finish(a.kind === 'cancel' ? t.notSaved : t.leaveNotSaved);
+    a.phase = 'unknown';
+    a.notYet = true;
+    draw();
+    focus('[data-check]');
+  }
+
+  document.addEventListener('click', async (e) => {
+    const pressed = (e.target as Element).closest<HTMLButtonElement>('[data-account] button');
+    if (!pressed || pressed.disabled) return;
+    const has = (attr: string) => pressed.hasAttribute(attr);
+    if (has('data-retry')) return void load();
+    if (has('data-logout')) {
+      if (!(await signOut())) {
+        result = words().unavailable;
+        draw();
+      }
+      return;
+    }
+    if (has('data-check')) return void (act && check(act));
+    if (has('data-keep') && act) {
+      const kept = act;
+      act = undefined;
+      draw();
+      return focus(`${itemSelector(kept)} [data-ask]`);
+    }
+    if (has('data-yes') && act) return void send(act);
+    // Only one thing at a time. A question that is still open gives way to the new press.
+    if (act && act.phase !== 'asking') return;
+    if (has('data-ask')) {
+      const key = pressed.closest<HTMLElement>('[data-booking]')!.dataset.booking!;
+      const b = data?.bookings.find((x) => x.id === key);
+      if (!b) return;
+      act = { kind: 'cancel', key, startsAt: b.startsAt, phase: 'asking', sentAt: 0 };
+      result = '';
+      draw();
+      focus(`${itemSelector(act)} [data-keep]`);
+    } else if (has('data-leave')) {
+      const key = pressed.closest<HTMLElement>('[data-waiting]')!.dataset.waiting!;
+      const w = data?.waitlist.find((x) => x.classId === key);
+      if (!w) return;
+      act = { kind: 'leave', key, startsAt: w.startsAt, phase: 'asking', sentAt: 0 };
+      void send(act);
+    }
+  });
+
+  document.addEventListener('login:changed', (e) => {
+    if (!root()) return;
+    if (!(e as CustomEvent).detail) return signedOut();
+    // The name has arrived. Read the list only if it is not on screen or on its way.
+    if (view === 'login' || view === 'unavailable') void load();
+    else draw();
+  });
+
+  document.addEventListener('astro:page-load', () => {
+    if (!root()) return;
+    data = null;
+    result = '';
+    view = 'loading';
+    if (act?.phase === 'asking') act = undefined;
+    void load();
+  });
+
+  bindLoginForms();
+  void restore();
+</script>

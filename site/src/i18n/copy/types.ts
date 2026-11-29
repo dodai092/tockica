@@ -162,13 +162,46 @@ export type Copy = {
     signup: string;
     backToBikes: string;
     errors: { credentials: string; noAccount: string; unavailable: string };
-    /** {name} is the signed-in person's first and last name. */
-    signedInAs: string;
     logout: string;
-    accountTitle: string;
   };
   /** Read out after the header's credit number. The screen shows only the number or the unlimited sign. */
   credits: { one: string; many: string; unlimited: string };
+  /** The rider's own page. {name} is the first name, {n} the bike. */
+  accountPage: {
+    title: string;
+    description: string;
+    greeting: string;
+    next: string;
+    bikeWord: string;
+    cancelNext: string;
+    cancel: string;
+    askFree: string;
+    askLate: string;
+    keep: string;
+    yes: string;
+    sending: string;
+    done: string;
+    doneLate: string;
+    doneUnsure: string;
+    unknown: string;
+    notYet: string;
+    notSaved: string;
+    gone: string;
+    failed: string;
+    upcoming: string;
+    waitlist: string;
+    leave: string;
+    leaving: string;
+    left: string;
+    leaveUnknown: string;
+    leaveNotYet: string;
+    leaveNotSaved: string;
+    details: string;
+    empty: string;
+    toSchedule: string;
+    loading: string;
+    retry: string;
+  };
   bikeSheet: {
     title: string;
     close: string;

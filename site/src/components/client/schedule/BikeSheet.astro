@@ -290,8 +290,8 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
   import { bindLoginForms } from '~/lib/login-form';
   import { currentUser, forget, onLoginChange, restore } from '~/lib/login-state';
   import { bookBike, joinWaitlist, readMine } from '~/lib/booking';
+  import { classWhen } from '~/lib/class-when';
   import type { Outcome } from '~/lib/booking';
-  import { STUDIO_ZONE } from '~/lib/schedule-days';
   import type { NextClass } from '~/lib/schedule-feed';
   import { fadeIn, fadeOut, pop, release } from '~/lib/motion.js';
   import { bindSheet, closeSheet, openSheet } from '~/lib/sheet.js';
@@ -310,22 +310,7 @@ const swatch = 'inline-block h-3.5 w-3.5 rounded border';
   const fill = (text: string | undefined, n: number) => (text ?? '').replace('{n}', String(n));
   const sheetEl = () => document.querySelector<HTMLDialogElement>('dialog[data-bike-sheet]');
 
-  function when(locale: string | undefined, c: NextClass) {
-    const day = new Intl.DateTimeFormat(locale, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'numeric',
-      timeZone: STUDIO_ZONE,
-    });
-    const time = new Intl.DateTimeFormat(locale, {
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZone: STUDIO_ZONE,
-    });
-    const start = new Date(c.startsAt);
-    return `${day.format(start)} \u00b7 ${time.format(start)}`;
-  }
+  const when = (locale: string | undefined, c: NextClass) => classWhen(locale, c.startsAt);
 
   function say(sheet: HTMLElement, text: string) {
     const el = sheet.querySelector<HTMLElement>('[data-sheet-message]')!;

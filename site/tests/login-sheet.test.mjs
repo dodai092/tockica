@@ -1,5 +1,5 @@
-// The header's login sheet (ADR 0007): opens from Prijava on the same page, logs in against the booking app's /api, shows
-// who is signed in with a log out button, and costs a visitor who never logged in no request. The app is faked
+// The header's login sheet (ADR 0007): opens from Prijava on the same page, logs in against the booking app's /api, and
+// costs a visitor who never logged in no request. Signed in, the same button goes to Moj račun. The app is faked
 // (tests/fake-booking-app.mjs). Real browser against the built site.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -50,15 +50,11 @@ const words = {
     login: 'Prijava',
     account: 'Moj račun',
     wrong: 'Pogrešan email ili lozinka.',
-    signedIn: 'Prijavljeni račun: Ana Horvat',
-    logout: 'Odjava',
   },
   '/en/schedule': {
     login: 'Log in',
     account: 'My account',
     wrong: 'Wrong email or password.',
-    signedIn: 'Signed in as Ana Horvat',
-    logout: 'Log out',
   },
 };
 
@@ -68,6 +64,7 @@ async function open({ width, path = '/', hint = false, app: appOptions } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const app = await fakeBookingApp(page, appOptions);
+  await page.route('**/api/bookings', (route) => route.fulfill({ json: { bookings: [], waitlist: [] } }));
   if (hint) await page.addInitScript((k) => localStorage.setItem(k, '1'), HINT);
   await page.goto(`${origin}${path}`);
   await page.waitForLoadState('load');
@@ -142,25 +139,25 @@ for (const width of [390, 1280]) {
     await page.close();
   });
 
-  test(`${width}px: signed in, the sheet shows who is signed in, and log out undoes it`, async () => {
-    const { page, app } = await open({ width });
+  test(`${width}px: signed in, Moj račun goes to the account page instead of opening the sheet`, async () => {
+    const { page, errors } = await open({ width });
     await press(page, width);
     await sheet(page).waitFor({ state: 'visible' });
     await logIn(page);
     await closed(page);
     await settle(page);
     await press(page, width);
-    await sheet(page).waitFor({ state: 'visible' });
-    assert.equal(await sheet(page).locator('[data-sheet-title]').innerText(), 'Moj račun');
-    assert.equal(await sheet(page).locator('[data-signed-in-text]').innerText(), words['/'].signedIn);
-    assert.equal(
-      await sheet(page).locator('[data-login-view="form"]').isHidden(),
-      true,
-      'no login form while signed in'
-    );
-    assert.equal(await sheet(page).locator('[data-logout]').innerText(), words['/'].logout);
-    await sheet(page).locator('[data-logout]').click();
-    await closed(page);
+    await page.waitForURL('**/moj-racun');
+    await page.locator('[data-account] [data-logout]').waitFor();
+    assert.equal(await sheet(page).evaluate((d) => d.open), false);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  test(`${width}px: logging out there turns every Moj račun back into Prijava`, async () => {
+    const { page, app } = await open({ width, app: { signedIn: true }, hint: true, path: '/moj-racun' });
+    await page.locator('[data-account] [data-logout]').click();
+    await page.waitForFunction(() => document.querySelector('[data-login]')?.textContent.trim() === 'Prijava');
     assert.deepEqual(await labels(page), ['Prijava']);
     assert.equal(await hintOf(page), null);
     assert.equal(calls(app, 'logout').length, 1);
@@ -168,17 +165,17 @@ for (const width of [390, 1280]) {
   });
 
   test(`${width}px: a logout the app cannot confirm keeps the person signed in and says why`, async () => {
-    const { page, app } = await open({ width, app: { signedIn: true, logoutStatus: 503 }, hint: true });
+    const { page, app } = await open({
+      width,
+      app: { signedIn: true, logoutStatus: 503 },
+      hint: true,
+      path: '/moj-racun',
+    });
     await page.waitForFunction(() => document.querySelector('[data-login]')?.textContent.trim() === 'Moj račun');
-    await press(page, width);
-    await sheet(page).waitFor({ state: 'visible' });
-    await sheet(page).locator('[data-logout]').click();
-    await sheet(page).locator('[data-logout-error]:not(:empty)').waitFor();
-    assert.equal(
-      await sheet(page).locator('[data-logout-error]').innerText(),
-      'Trenutno nije dostupno, pokušaj kasnije.'
-    );
-    assert.equal(await sheet(page).evaluate((d) => d.open), true);
+    await page.locator('[data-account] [data-logout]').click();
+    const status = page.locator('[data-account-status]');
+    await page.waitForFunction(() => document.querySelector('[data-account-status]')?.textContent.trim() !== '');
+    assert.equal((await status.innerText()).trim(), 'Trenutno nije dostupno, pokušaj kasnije.');
     assert.deepEqual(await labels(page), ['Moj račun']);
     assert.equal(await hintOf(page), '1');
     assert.equal(calls(app, 'logout').length, 1);
@@ -234,7 +231,7 @@ for (const path of Object.keys(words)) {
   });
 }
 
-test('the English page speaks English: label, error, and signed-in view', async () => {
+test('the English page speaks English: label, error, and the way to the account page', async () => {
   const w = words['/en/schedule'];
   const { page } = await open({ width: 1280, path: '/en/schedule' });
   assert.deepEqual(await labels(page), [w.login]);
@@ -248,8 +245,6 @@ test('the English page speaks English: label, error, and signed-in view', async 
   assert.deepEqual(await labels(page), [w.account]);
   await settle(page);
   await press(page, 1280);
-  await sheet(page).waitFor({ state: 'visible' });
-  assert.equal(await sheet(page).locator('[data-signed-in-text]').innerText(), w.signedIn);
-  assert.equal(await sheet(page).locator('[data-logout]').innerText(), w.logout);
+  await page.waitForURL('**/en/my-account');
   await page.close();
 });

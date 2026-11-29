@@ -52,6 +52,7 @@ async function open({ width, path = '/', credits, signedOut = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(5000);
   await fakeBookingApp(page, { signedIn: !signedOut });
+  await page.route('**/api/bookings', (route) => route.fulfill({ json: { bookings: [], waitlist: [] } }));
   if (!signedOut) {
     await page.route('**/api/me', (route) => route.fulfill({ status: 200, json: { ...ME, credits } }));
     await page.addInitScript((k) => localStorage.setItem(k, '1'), HINT);
@@ -155,7 +156,7 @@ test('the count is still there after moving to another page, and goes on log out
   await page.waitForTimeout(800);
   assert.equal(await count(page).isVisible(), true, 'after navigation');
   await page.locator('#header [data-menu-extras] [data-login]').click();
-  await page.locator('dialog[data-login-sheet] [data-logout]').click();
+  await page.locator('[data-account] [data-logout]').click();
   await count(page).waitFor({ state: 'hidden' });
   await page.close();
 });

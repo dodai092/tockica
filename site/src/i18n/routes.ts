@@ -21,7 +21,8 @@ export type RouteKey =
   | 'thanks'
   | 'waitlist'
   | 'waitlistThanks'
-  | 'demo';
+  | 'demo'
+  | 'account';
 
 const paths: Record<RouteKey, Record<Lang, string>> = {
   home: { hr: '/', en: '/en' },
@@ -38,6 +39,7 @@ const paths: Record<RouteKey, Record<Lang, string>> = {
   waitlist: { hr: '/waitlist', en: '/en/waitlist' },
   waitlistThanks: { hr: '/hvala-lista', en: '/en/waitlist-thanks' },
   demo: { hr: '/demo', en: '/en/demo' },
+  account: { hr: '/moj-racun', en: '/en/my-account' },
 };
 
 export const routeKeys = Object.keys(paths) as RouteKey[];
