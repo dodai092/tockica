@@ -35,7 +35,7 @@ export function confirmationMail(store, booking, session, account, deadline) {
     to: account.email,
     subject: `Rezervirano: ${descriptorLine(session)}`,
     body: `Bok ${firstName(account)},\n\nrezervirano: ${descriptorLine(session)}, ${when(session)}, ${bike(booking)}.${notes(store, booking, session)}\n\nOtkazivanje je besplatno do ${timeFormat.format(deadline)}, ${dateFormat.format(deadline)} (${hours} sati prije treninga).\n\nTočkica na i`,
-    action: { label: 'Otkaži rezervaciju', url: `${store.settings.appUrl ?? APP_URL}#racun/otkazi/${booking.id}` },
+    action: { label: 'Otkaži rezervaciju', url: store.settings.cancelUrl ?? `${store.settings.appUrl ?? APP_URL}#racun/otkazi/${booking.id}` },
   };
 }
 

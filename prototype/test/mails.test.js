@@ -75,3 +75,12 @@ test('a late cancel mails that one class is charged', () => {
   assert.match(store.outbox[0].body, /naplaćuje se jedan trening/);
   assert.doesNotMatch(store.outbox[0].body, /kredit/);
 });
+
+test('a set cancel page replaces the prototype link', () => {
+  const { store, session } = setup();
+  store.settings.cancelUrl = 'https://www.studio.test/moj-racun';
+
+  bookBike(store, { classId: session.id, bikeNo: 4, accountId: 'acc_test1', now: NOW });
+
+  assert.equal(store.outbox[0].action.url, 'https://www.studio.test/moj-racun');
+});

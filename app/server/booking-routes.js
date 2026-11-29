@@ -72,7 +72,7 @@ async function ownList(db, accountId, now) {
 }
 
 /** GET lists the rider's own upcoming bookings and waitlist places, POST books one bike. */
-export const bookingsHandler = ({ db, now }) => async (req, { accountId }) => {
+export const bookingsHandler = ({ db, now, siteUrl }) => async (req, { accountId }) => {
   if (req.method === 'GET') return json(await ownList(db, accountId, now()));
   if (req.method !== 'POST') return json({ error: 'Use GET or POST' }, 405);
   const { classId, bikeNo } = await readJson(req);
@@ -80,7 +80,9 @@ export const bookingsHandler = ({ db, now }) => async (req, { accountId }) => {
   if (!Number.isInteger(bikeNo)) return bad('bad_bike');
   if (!(await classExists(db, classId))) return noClass();
   return ruleErrors(async () => {
-    const booking = await runInTransaction(db, { classId, accountId }, (store) => bookBike(store, { classId, bikeNo, accountId, now: now() }));
+    // The confirmation mail's cancel link. Booking mail is Croatian only so far, so it is the Croatian page.
+    const cancelUrl = `${(siteUrl || new URL(req.url).origin).replace(/\/$/, '')}/moj-racun`;
+    const booking = await runInTransaction(db, { classId, accountId, cancelUrl }, (store) => bookBike(store, { classId, bikeNo, accountId, now: now() }));
     return json({ id: booking.id }, 201);
   });
 };

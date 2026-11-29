@@ -365,3 +365,27 @@ test('a refused reset leaves the staff session alone', async () => {
   await post(route, '/api/password/reset', { accessToken: auth.clickLink(EMAIL), password: 'short' });
   assert.equal((await get(route, '/api/osoblje/ja', staff.st_ana)).status, 200);
 });
+
+test('both mailed links come back to the login page in the language they were asked from', async () => {
+  const seen = [];
+  auth.sendLink = async (_email, redirectTo) => { seen.push(redirectTo); };
+  auth.sendResetLink = async (_email, redirectTo) => { seen.push(redirectTo); };
+  const route = app();
+  for (const path of ['/api/signup/link', '/api/password/link']) {
+    await post(route, path, { email: `en@example.com`, lang: 'en' });
+    await post(route, path, { email: `hr@example.com`, lang: 'hr' });
+    // Anything else is Croatian, and nothing from the body becomes part of the address.
+    await post(route, path, { email: `x@example.com`, lang: 'https://evil.test', redirectTo: 'https://evil.test' });
+  }
+  const site = 'https://app.example.test';
+  const each = [`${site}/en/prijava`, `${site}/prijava`, `${site}/prijava`];
+  assert.deepEqual(seen, [...each, ...each]);
+});
+
+test('the set site address wins over the address of the request', async () => {
+  const seen = [];
+  auth.sendLink = async (_email, redirectTo) => { seen.push(redirectTo); };
+  const route = createRoute({ pool: () => db, auth, now, siteUrl: 'https://www.studio.test/' });
+  await post(route, '/api/signup/link', { email: 'new@example.com', lang: 'en' });
+  assert.deepEqual(seen, ['https://www.studio.test/en/prijava']);
+});

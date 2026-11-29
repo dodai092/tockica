@@ -1,0 +1,13 @@
+{{ if eq .RedirectTo "SITE_ADDRESS/en/prijava" }}
+<p>Hi,</p>
+<p>Open the link to confirm your email and continue.</p>
+<p><a href="{{ .ConfirmationURL }}">Confirm email</a></p>
+<p>If you didn't ask for this, you can ignore this email.</p>
+<p>Točkica na i</p>
+{{ else }}
+<p>Bok,</p>
+<p>Otvori poveznicu da potvrdiš email i nastaviš.</p>
+<p><a href="{{ .ConfirmationURL }}">Potvrdi email</a></p>
+<p>Ako zahtjev nije tvoj, zanemari ovaj email.</p>
+<p>Točkica na i</p>
+{{ end }}

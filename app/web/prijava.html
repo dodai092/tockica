@@ -194,7 +194,7 @@ button.plain:hover{background:rgb(255 255 255/.08)}
 
   $('email-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const r = await api('/api/signup/link', 'POST', { email: $('email').value });
+    const r = await api('/api/signup/link', 'POST', { email: $('email').value, lang: EN ? 'en' : 'hr' });
     say(r.status === 202 ? t('linkSent') : r.status === 400 ? t('badEmail') : t('later'), r.status !== 202);
   });
 
@@ -207,7 +207,7 @@ button.plain:hover{background:rgb(255 255 255/.08)}
 
   $('forgot-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const r = await api('/api/password/link', 'POST', { email: $('forgotEmail').value });
+    const r = await api('/api/password/link', 'POST', { email: $('forgotEmail').value, lang: EN ? 'en' : 'hr' });
     say(r.status === 202 ? t('resetSent') : r.status === 400 ? t('badEmail') : t('later'), r.status !== 202);
   });
 

@@ -273,3 +273,19 @@ test('the cancel and waitlist routes need a rider and a POST', async () => {
   }
   assert.equal((await bookingRow('bk_ana')).status, 'booked');
 });
+
+test('the confirmation mail links to the rider\'s own page, on the site that took the booking', async () => {
+  const r = await rider();
+  assert.equal((await r.book({ classId: 'cls_1', bikeNo: 4 })).status, 201);
+  const { rows } = await db.query('select action_url from outbox');
+  assert.deepEqual(rows.map((m) => m.action_url), ['https://app.example.test/moj-racun']);
+});
+
+test('the mailed link uses the set site address when there is one', async () => {
+  const cookie = await signIn('acc_1');
+  const res = await createRoute({ pool: () => db, auth: null, now, siteUrl: 'https://www.studio.test/' })(
+    new Request('https://app.example.test/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ classId: 'cls_1', bikeNo: 4 }) }));
+  assert.equal(res.status, 201);
+  const { rows } = await db.query('select action_url from outbox');
+  assert.deepEqual(rows.map((m) => m.action_url), ['https://www.studio.test/moj-racun']);
+});

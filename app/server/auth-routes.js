@@ -18,15 +18,18 @@ const lower = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 
 // Mails a link to the address. The answer is the same for any address, so it shows nothing about who has an account.
 // Three mails an hour per address: over that the answer stays the same and nothing is sent, so nobody can fill a mailbox
-// or use up the few mails Supabase's own sender allows.
-const linkHandler = (kind, send) => ({ db, auth, now = () => new Date() }) =>
+// or use up the few mails Supabase's own sender allows. The link comes back to the login page in the language it was
+// asked from. The body only picks one of the two paths, the site address is never taken from it.
+const linkHandler = (kind, send) => ({ db, auth, now = () => new Date(), siteUrl }) =>
   post(async (req) => {
-    const email = lower((await readJson(req)).email);
+    const body = await readJson(req);
+    const email = lower(body.email);
+    const site = (siteUrl || new URL(req.url).origin).replace(/\/$/, '');
     if (!EMAIL.test(email)) return json({ fields: { email: 'invalid' } }, 400);
     if (await isBlocked(db, kind, email, now())) return json({ ok: true }, 202);
     await recordAttempt(db, kind, email, now());
     try {
-      await send(auth, email);
+      await send(auth, email, `${site}${body.lang === 'en' ? '/en/prijava' : '/prijava'}`);
     } catch (e) {
       if (!(e instanceof AuthError)) throw e;
       return json({ error: 'Not available right now, try again later' }, 503);
@@ -35,10 +38,10 @@ const linkHandler = (kind, send) => ({ db, auth, now = () => new Date() }) =>
   });
 
 /** Step 1 of signup: mail the sign-in link. */
-export const signupLinkHandler = linkHandler('signup-mail', (auth, email) => auth.sendLink(email));
+export const signupLinkHandler = linkHandler('signup-mail', (auth, email, back) => auth.sendLink(email, back));
 
 /** Step 1 of a password reset: mail the reset link. */
-export const passwordLinkHandler = linkHandler('reset-mail', (auth, email) => auth.sendResetLink(email));
+export const passwordLinkHandler = linkHandler('reset-mail', (auth, email, back) => auth.sendResetLink(email, back));
 
 /**
  * Step 2: the form, the password and the token from the clicked link in one request. The token proves the email, and

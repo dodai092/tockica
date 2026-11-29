@@ -98,6 +98,17 @@ test('the mail carries a cancel link for that booking', () => {
   assert.doesNotMatch(mail.body, /https?:/);
 });
 
+test('a set cancel page replaces the prototype link in the reminder', () => {
+  const { store, session, at } = setup();
+  bookBike(store, { classId: session.id, bikeNo: 4, accountId: 'acc_test1', now: NOW });
+  store.outbox = [];
+  store.settings.cancelUrl = 'https://www.studio.test/moj-racun';
+
+  const [mail] = sendReminders(store, at(23));
+
+  assert.equal(mail.action.url, 'https://www.studio.test/moj-racun');
+});
+
 test('the subject and body say tomorrow or today, with the class time', () => {
   const { store, session } = setup();
   bookBike(store, { classId: session.id, bikeNo: 4, accountId: 'acc_test1', now: NOW });

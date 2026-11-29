@@ -28,6 +28,14 @@ test('sendLink turns a rate limit or an outage into an unavailable error', async
   }
 });
 
+test('the signup and reset mails come back to the given page', async () => {
+  const { sent, auth } = make([{ status: 200 }, { status: 200 }]);
+  await auth.sendLink('ana@example.com', 'https://studio.test/en/prijava');
+  await auth.sendResetLink('ana@example.com', 'https://studio.test/prijava');
+  assert.equal(sent[0].url, 'https://p.supabase.co/auth/v1/otp?redirect_to=https%3A%2F%2Fstudio.test%2Fen%2Fprijava');
+  assert.equal(sent[1].url, 'https://p.supabase.co/auth/v1/recover?redirect_to=https%3A%2F%2Fstudio.test%2Fprijava');
+});
+
 test('userFromToken asks Supabase who the token belongs to, and a bad token is invalid_token', async () => {
   const ok = make([{ status: 200, body: { id: 'u1', email: 'Ana@Example.com' } }]);
   assert.deepEqual(await ok.auth.userFromToken('tok'), { userId: 'u1', email: 'ana@example.com' });

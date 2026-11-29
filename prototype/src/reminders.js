@@ -57,7 +57,7 @@ export function sendReminders(store, now, baseUrl = APP_URL) {
       now,
     );
     // One link per mail: a multi-bike mail points at the first booking, and Moj profil lists the rest.
-    mail.action = { label: 'Otkaži rezervaciju', url: `${baseUrl}#racun/otkazi/${bookings[0].id}` };
+    mail.action = { label: 'Otkaži rezervaciju', url: store.settings.cancelUrl ?? `${baseUrl}#racun/otkazi/${bookings[0].id}` };
     mails.push(mail);
     for (const booking of bookings) booking.reminderSentAt = now.toISOString();
   }

@@ -66,6 +66,7 @@ export async function runInStore(db, scope, fn) {
     returnedCreditDays: s.returnedCreditDays,
     credits: s.creditsEnabled,
     bookingOpensOn: s.opens,
+    cancelUrl: scope.cancelUrl, // where a mail's cancel button leads, unset outside the routes that send one
     maxBikesPerClass: 1, // Antun, 2026-11-25: one bike per account in a class for now.
   };
   store.waiverText = { version: s.termsVersion, text: '' };

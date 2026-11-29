@@ -17,11 +17,13 @@ export function createSupabaseAuth({ url, anonKey, fetchFn = fetch }) {
     return { status: r.status, j };
   };
   const down = (status) => status === 429 || status >= 500;
+  // Where the mailed link comes back to. Supabase uses its Site URL when the address is missing or not on its allowed list.
+  const back = (redirectTo) => (redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '');
 
   return {
     /** Mails the sign-in link. Creates the Supabase user if the address is new. The answer is the same for any address. */
-    async sendLink(email) {
-      const { status } = await call('/auth/v1/otp', { email, create_user: true });
+    async sendLink(email, redirectTo) {
+      const { status } = await call(`/auth/v1/otp${back(redirectTo)}`, { email, create_user: true });
       if (down(status)) throw new AuthError('unavailable');
       if (status >= 400) throw new AuthError('link_not_sent');
     },
@@ -32,8 +34,8 @@ export function createSupabaseAuth({ url, anonKey, fetchFn = fetch }) {
       if (status >= 400) throw new AuthError('link_not_sent');
     },
     /** Mails the password reset link. Never creates a user. The answer is the same for any address. */
-    async sendResetLink(email) {
-      const { status } = await call('/auth/v1/recover', { email });
+    async sendResetLink(email, redirectTo) {
+      const { status } = await call(`/auth/v1/recover${back(redirectTo)}`, { email });
       if (down(status)) throw new AuthError('unavailable');
       if (status >= 400) throw new AuthError('link_not_sent');
     },
