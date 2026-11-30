@@ -33,7 +33,7 @@ export const faq: FaqItem[] = [
     q: { hr: 'Što ako moram otkazati?', en: 'What if I need to cancel?' },
     a: {
       // The second paragraph is not Dunia's wording: Antun relayed the rule and approved it on 2026-11-17.
-      hr: 'Otkazivanje je moguće najkasnije 6 sati prije početka događaja.\nAko otkažeš kasnije, događaj se ne vraća.',
+      hr: 'Otkazivanje je moguće najkasnije 6 sati prije početka događaja.\nAko otkažeš kasnije, gubiš jedan dolazak.',
       en: 'Cancellation window is 6 hours prior to the lesson.\nIf you cancel later, the class is not refunded.',
     },
   },
