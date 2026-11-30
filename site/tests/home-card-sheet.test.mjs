@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright';
 import { waitlistOnHome } from '../src/data/waitlist.ts';
+import { needsOpenBooking } from './before-opening.mjs';
 
 // While the waitlist page is the homepage the full homepage is served at /pocetna and /en/home.
 const HOME = { hr: waitlistOnHome ? '/pocetna' : '/', en: waitlistOnHome ? '/en/home' : '/en' };
@@ -66,7 +67,7 @@ for (const [path, width] of [
   [HOME.hr, 390],
   [HOME.en, 1280],
 ]) {
-  test(`${path} at ${width}px: Book on a card opens the bike map for that class`, async () => {
+  test(`${path} at ${width}px: Book on a card opens the bike map for that class`, needsOpenBooking, async () => {
     const { page, errors } = await open(path, width);
     const li = card(page, false);
     const id = await li.getAttribute('data-next-class');

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { isBookable } from '../src/lib/schedule-days.ts';
 import { waitlistOnHome } from '../src/data/waitlist.ts';
+import { needsOpenBooking } from './before-opening.mjs';
 
 const read = (file) => readFile(new URL(`../dist/${file}`, import.meta.url), 'utf8');
 const pages = [
@@ -69,34 +70,39 @@ for (const { lang, file, book, wait, full, weekday } of pages) {
     assert.ok(new RegExp(`${wait}\\s*</a>`).test(html), 'a full class should offer the waiting list');
   });
 
-  test(`${lang}: embeds the classes as JSON with takenBikes, and only full rows carry data-full`, async () => {
-    const html = await read(file);
-    const json = html.match(/<script\b[^>]*data-schedule-data[^>]*>([\s\S]*?)<\/script>/)?.[1];
-    assert.ok(json, 'data-schedule-data script missing');
-    const classes = JSON.parse(json);
-    assert.ok(Array.isArray(classes) && classes.length > 0, 'JSON must be a non-empty array');
-    assert.ok(
-      classes.every((c) => typeof c.id === 'string' && Array.isArray(c.takenBikes)),
-      'each class needs an id and takenBikes'
-    );
-    const rows = [...html.matchAll(/<li\b[^>]*data-class-id="([^"]+)"[^>]*>/g)];
-    assert.equal(rows.length, classes.length, 'one row per embedded class');
-    // A class in the third week is not open yet: its row is data-closed and never data-full.
-    const closed = new Set(classes.filter((c) => !isBookable(c.startsAt)).map((c) => c.id));
-    assert.ok(closed.size > 0, 'the mock should contain a class that is not open yet');
-    const full = new Set(
-      classes.filter((c) => c.takenBikes.length >= c.capacity && !closed.has(c.id)).map((c) => c.id)
-    );
-    assert.ok(full.size > 0, 'the mock should contain a full class that is open');
-    for (const [tag, id] of rows) {
-      assert.equal(/\sdata-full/.test(tag), full.has(id), `data-full on row ${id}`);
-      assert.equal(/\sdata-closed/.test(tag), closed.has(id), `data-closed on row ${id}`);
+  test(
+    `${lang}: embeds the classes as JSON with takenBikes, and only full rows carry data-full`,
+    needsOpenBooking,
+    async () => {
+      const html = await read(file);
+      const json = html.match(/<script\b[^>]*data-schedule-data[^>]*>([\s\S]*?)<\/script>/)?.[1];
+      assert.ok(json, 'data-schedule-data script missing');
+      const classes = JSON.parse(json);
+      assert.ok(Array.isArray(classes) && classes.length > 0, 'JSON must be a non-empty array');
+      assert.ok(
+        classes.every((c) => typeof c.id === 'string' && Array.isArray(c.takenBikes)),
+        'each class needs an id and takenBikes'
+      );
+      const rows = [...html.matchAll(/<li\b[^>]*data-class-id="([^"]+)"[^>]*>/g)];
+      assert.equal(rows.length, classes.length, 'one row per embedded class');
+      // A class in the third week is not open yet: its row is data-closed and never data-full.
+      const closed = new Set(classes.filter((c) => !isBookable(c.startsAt)).map((c) => c.id));
+      assert.ok(closed.size > 0, 'the mock should contain a class that is not open yet');
+      const full = new Set(
+        classes.filter((c) => c.takenBikes.length >= c.capacity && !closed.has(c.id)).map((c) => c.id)
+      );
+      assert.ok(full.size > 0, 'the mock should contain a full class that is open');
+      for (const [tag, id] of rows) {
+        assert.equal(/\sdata-full/.test(tag), full.has(id), `data-full on row ${id}`);
+        assert.equal(/\sdata-closed/.test(tag), closed.has(id), `data-closed on row ${id}`);
+      }
+      const tpl = (kind) =>
+        html.match(new RegExp(`<template[^>]*data-row="${kind}"[^>]*>\\s*(<li\\b[^>]*>)`))?.[1] ?? '';
+      assert.ok(/\sdata-full/.test(tpl('full')), 'full template needs data-full');
+      assert.ok(!/\sdata-full/.test(tpl('open')), 'open template must not have data-full');
+      assert.ok(/\sdata-closed/.test(tpl('closed')), 'closed template needs data-closed');
     }
-    const tpl = (kind) => html.match(new RegExp(`<template[^>]*data-row="${kind}"[^>]*>\\s*(<li\\b[^>]*>)`))?.[1] ?? '';
-    assert.ok(/\sdata-full/.test(tpl('full')), 'full template needs data-full');
-    assert.ok(!/\sdata-full/.test(tpl('open')), 'open template must not have data-full');
-    assert.ok(/\sdata-closed/.test(tpl('closed')), 'closed template needs data-closed');
-  });
+  );
 
   test(`${lang}: has the login step, the notice step and the hidden "your pick" bar, the first two marked as placeholders`, async () => {
     const html = await read(file);
@@ -118,7 +124,7 @@ for (const { lang, file, book, wait, full, weekday } of pages) {
     assert.ok(!/Slobodan bicikl|Free bike/.test(html), 'the first-free-bike line is gone');
   });
 
-  test(`${lang}: a full class says so and offers the waiting list`, async () => {
+  test(`${lang}: a full class says so and offers the waiting list`, needsOpenBooking, async () => {
     const html = await read(file);
     const li = html.match(/<li\b(?=[^>]*data-class-id="mock-)(?=[^>]*\sdata-full)[^>]*>[\s\S]*?<\/li>/)?.[0] ?? '';
     assert.ok(li, 'the mock has a full class');

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { pathFor } from '../src/i18n/index.ts';
 import { waitlistOnHome } from '../src/data/waitlist.ts';
+import { needsOpenBooking } from './before-opening.mjs';
 
 const read = (file) => readFile(new URL(`../dist/${file}`, import.meta.url), 'utf8');
 // While the waitlist page is the homepage the full homepage is built at the hidden /pocetna and /en/home.
@@ -55,7 +56,7 @@ for (const { lang, file } of pages) {
     assert.ok(/data-todo="[^"]*slogan[^"]*"/.test(hero));
   });
 
-  test(`${lang}: next classes lists four items with a free-bike count`, async () => {
+  test(`${lang}: next classes lists four items with a free-bike count`, needsOpenBooking, async () => {
     const block = section(await read(file), 'next-classes').replace(/<template[\s\S]*?<\/template>/g, '');
     const items = [...block.matchAll(/<li\b[^>]*data-next-class[^>]*>/g)].map((m) => m[0]);
     assert.equal(items.length, 4);
@@ -73,7 +74,7 @@ for (const { lang, file } of pages) {
     assert.ok(!block.includes("50' Riders Room"), 'no room name on the cards');
   });
 
-  test(`${lang}: the full mock class says so and offers the waiting list`, async () => {
+  test(`${lang}: the full mock class says so and offers the waiting list`, needsOpenBooking, async () => {
     const block = section(await read(file), 'next-classes').replace(/<template[\s\S]*?<\/template>/g, '');
     const li = block.match(/<li\b(?=[^>]*data-free-bikes="0")[^>]*>[\s\S]*?<\/li>/)?.[0] ?? '';
     assert.ok(li, 'the mock has a full class');

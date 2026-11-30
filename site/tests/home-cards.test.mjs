@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright';
 import { waitlistOnHome } from '../src/data/waitlist.ts';
+import { needsOpenBooking } from './before-opening.mjs';
 
 // While the waitlist page is the homepage the full homepage is served at /pocetna and /en/home.
 const HOME = { hr: waitlistOnHome ? '/pocetna' : '/', en: waitlistOnHome ? '/en/home' : '/en' };
@@ -62,36 +63,40 @@ async function open(path, width) {
 const cards = (page) => page.locator('[data-section="next-classes"] ul > li[data-next-class]');
 
 for (const path of [HOME.hr, HOME.en]) {
-  test(`${path}: cards rebuilt from the feed keep time, instructor, training name, avatar and seats`, async () => {
-    const { page, feed } = await open(path, 1280);
-    // What the page does with the feed: upcoming classes only, the first four.
-    const classes = feed()
-      .classes.filter((c) => Date.parse(c.startsAt) > Date.now())
-      .slice(0, 4);
-    assert.equal(await cards(page).count(), classes.length);
-    for (const [i, c] of classes.entries()) {
-      const li = cards(page).nth(i);
-      const left = c.capacity - c.takenBikes.length;
-      assert.equal(await li.locator('[data-f="instructor"]').innerText(), c.instructor);
-      assert.equal(await li.locator('[data-f="initial"]').innerText(), c.instructor[0].toUpperCase());
-      // The mark opens the same profile as the name, and stays out of the tab order and the accessibility tree.
-      const nameHref = await li.locator('a[data-f="instructor"]').getAttribute('href');
-      const mark = li.locator('a[data-f="initial"]');
-      assert.equal(await mark.getAttribute('href'), nameHref, `mark link matches the name link on card ${i}`);
-      assert.equal(await mark.getAttribute('tabindex'), '-1');
-      assert.equal(await mark.getAttribute('aria-hidden'), 'true');
-      assert.equal(await li.locator('[data-f="name"]').innerText(), c.themeName ?? c.name);
-      assert.match(await li.locator('[data-f="time"]').innerText(), /\d{2}:\d{2}/);
-      assert.equal(
-        await li.evaluate((el) => el.hasAttribute('data-scarce')),
-        left > 0 && left <= 3,
-        `scarce on card ${i}`
-      );
-      assert.equal(await li.evaluate((el) => el.hasAttribute('data-full')), left === 0, `full on card ${i}`);
-      assert.ok(!/50' Riders Room/.test(await li.innerText()));
+  test(
+    `${path}: cards rebuilt from the feed keep time, instructor, training name, avatar and seats`,
+    needsOpenBooking,
+    async () => {
+      const { page, feed } = await open(path, 1280);
+      // What the page does with the feed: upcoming classes only, the first four.
+      const classes = feed()
+        .classes.filter((c) => Date.parse(c.startsAt) > Date.now())
+        .slice(0, 4);
+      assert.equal(await cards(page).count(), classes.length);
+      for (const [i, c] of classes.entries()) {
+        const li = cards(page).nth(i);
+        const left = c.capacity - c.takenBikes.length;
+        assert.equal(await li.locator('[data-f="instructor"]').innerText(), c.instructor);
+        assert.equal(await li.locator('[data-f="initial"]').innerText(), c.instructor[0].toUpperCase());
+        // The mark opens the same profile as the name, and stays out of the tab order and the accessibility tree.
+        const nameHref = await li.locator('a[data-f="instructor"]').getAttribute('href');
+        const mark = li.locator('a[data-f="initial"]');
+        assert.equal(await mark.getAttribute('href'), nameHref, `mark link matches the name link on card ${i}`);
+        assert.equal(await mark.getAttribute('tabindex'), '-1');
+        assert.equal(await mark.getAttribute('aria-hidden'), 'true');
+        assert.equal(await li.locator('[data-f="name"]').innerText(), c.themeName ?? c.name);
+        assert.match(await li.locator('[data-f="time"]').innerText(), /\d{2}:\d{2}/);
+        assert.equal(
+          await li.evaluate((el) => el.hasAttribute('data-scarce')),
+          left > 0 && left <= 3,
+          `scarce on card ${i}`
+        );
+        assert.equal(await li.evaluate((el) => el.hasAttribute('data-full')), left === 0, `full on card ${i}`);
+        assert.ok(!/50' Riders Room/.test(await li.innerText()));
+      }
+      await page.close();
     }
-    await page.close();
-  });
+  );
 }
 
 test('phone: a card is a stacked box, time, instructor, training, action, in a sideways row', async () => {
@@ -114,35 +119,39 @@ test('phone: a card is a stacked box, time, instructor, training, action, in a s
   await page.close();
 });
 
-test('phone: a card has the same layout with or without a status note, and its time never wraps', async () => {
-  const { page } = await open(HOME.hr, 390);
-  // One card with a note (few places or full), one without. The mock feed has both kinds.
-  const info = await cards(page).evaluateAll((els) =>
-    els.map((li) => {
-      const r = (sel) => li.querySelector(sel).getBoundingClientRect();
-      return {
-        note: li.querySelector('[data-f="seats"]').textContent.trim() !== '',
-        day: r('[data-f="day"]').y,
-        time: r('[data-f="time"]'),
-        who: r('[data-f="instructor"]').y,
-        action: r('a.sched-action').y,
-        top: li.getBoundingClientRect().y,
-      };
-    })
-  );
-  assert.ok(info.some((c) => c.note) && info.some((c) => !c.note), 'the feed has cards with and without a note');
-  for (const c of info) {
-    assert.ok(c.time.height < 36, `time stays on one line: ${c.time.height}`);
-    assert.ok(
-      c.day < c.time.y && c.time.y < c.who && c.who < c.action,
-      'day, time, instructor, action from top to bottom'
+test(
+  'phone: a card has the same layout with or without a status note, and its time never wraps',
+  needsOpenBooking,
+  async () => {
+    const { page } = await open(HOME.hr, 390);
+    // One card with a note (few places or full), one without. The mock feed has both kinds.
+    const info = await cards(page).evaluateAll((els) =>
+      els.map((li) => {
+        const r = (sel) => li.querySelector(sel).getBoundingClientRect();
+        return {
+          note: li.querySelector('[data-f="seats"]').textContent.trim() !== '',
+          day: r('[data-f="day"]').y,
+          time: r('[data-f="time"]'),
+          who: r('[data-f="instructor"]').y,
+          action: r('a.sched-action').y,
+          top: li.getBoundingClientRect().y,
+        };
+      })
     );
+    assert.ok(info.some((c) => c.note) && info.some((c) => !c.note), 'the feed has cards with and without a note');
+    for (const c of info) {
+      assert.ok(c.time.height < 36, `time stays on one line: ${c.time.height}`);
+      assert.ok(
+        c.day < c.time.y && c.time.y < c.who && c.who < c.action,
+        'day, time, instructor, action from top to bottom'
+      );
+    }
+    const offsets = (key) => new Set(info.map((c) => Math.round(c[key] - c.top)));
+    for (const key of ['day', 'who', 'action'])
+      assert.equal(offsets(key).size, 1, `${key} is at the same place on every card`);
+    await page.close();
   }
-  const offsets = (key) => new Set(info.map((c) => Math.round(c[key] - c.top)));
-  for (const key of ['day', 'who', 'action'])
-    assert.equal(offsets(key).size, 1, `${key} is at the same place on every card`);
-  await page.close();
-});
+);
 
 test('desktop: four cards in one row, same width', async () => {
   const { page } = await open(HOME.hr, 1280);
