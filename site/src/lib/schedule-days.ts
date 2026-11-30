@@ -1,6 +1,6 @@
 // Studio-day helpers for the schedule page. The studio is in Zagreb, so a "day" is a Zagreb calendar day, whatever
 // time zone the visitor's browser is in. Dates are "YYYY-MM-DD" strings, weeks start on Monday.
-import { bookingOpensOn } from '../data/waitlist.ts';
+import { bookingOpensOn, firstClassOn } from '../data/waitlist.ts';
 import type { NextClass } from './schedule-feed.ts';
 
 export const STUDIO_ZONE = 'Europe/Zagreb';
@@ -23,14 +23,19 @@ export const addDays = (ymd: string, n: number): string => {
 export const mondayOf = (ymd: string): string => addDays(ymd, 1 - dayOfWeek(ymd));
 
 /**
- * A class can be booked from the opening day (`opensOn`), up to 14 days ahead (Dunia: "do 2 tjedna unaprijed"). Before
- * the opening and for later days the class can be seen but is not open yet.
+ * A class can be booked from the opening day (`opensOn`), up to 14 days ahead (Dunia: "do 2 tjedna unaprijed"). The
+ * first week of classes opens all at once on the opening day, even where it is further ahead. Before the opening and for
+ * later days the class can be seen but is not open yet.
  */
 export const isBookable = (
   startsAt: string | Date,
   now: Date = new Date(),
   opensOn: string = bookingOpensOn
-): boolean => studioDay(now) >= opensOn && studioDay(startsAt) <= addDays(studioDay(now), 14);
+): boolean => {
+  const day = studioDay(startsAt);
+  const inFirstWeek = day >= firstClassOn && day <= addDays(mondayOf(firstClassOn), 6);
+  return studioDay(now) >= opensOn && (inFirstWeek || day <= addDays(studioDay(now), 14));
+};
 
 /** Classes by studio day, in start order. A day with no class has no entry. */
 export function groupByDay<T extends Pick<NextClass, 'startsAt'>>(classes: T[]): Map<string, T[]> {

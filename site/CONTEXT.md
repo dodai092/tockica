@@ -55,7 +55,7 @@ sent to them as marketing mail.
 ### Waitlist offer
 
 €100 for 30 days of unlimited rides. Joining the **Waitlist** by 31 December unlocks it. It can be bought from
-4 January (opening day) to 31 January, and the 30 days start on the day of purchase. "Unlimited" covers all spin
+7 January (opening day) to 31 January, and the 30 days start on the day of purchase. "Unlimited" covers all spin
 classes. Subject to class availability, not transferable (only the account it is linked to), no pause, no refund.
 Stated openly on the waitlist page, because it is the reason to join.
 
@@ -66,7 +66,7 @@ so they are not part of this term. Dunia's 2026-11-12 text replaced the earlier 
 
 ### Waitlist page
 
-The page that stands in as the site's homepage until opening on 4 January: the **Waitlist offer**, the sign-up form,
+The page that stands in as the site's homepage until opening on 7 January: the **Waitlist offer**, the sign-up form,
 the steps and the studio's opening hours. One page in both languages.
 
 _Avoid_: landing page, home hero

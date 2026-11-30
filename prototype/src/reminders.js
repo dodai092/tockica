@@ -43,8 +43,8 @@ export function sendReminders(store, now, baseUrl = APP_URL) {
     const deadline = cancelDeadline(session);
     const hours = (start - deadline) / HOUR_MS;
     const cancelLine = now <= deadline
-      ? `Otkazivanje je besplatno do ${timeFormat.format(deadline)} ${dayWord(deadline, now)} (${hours} sati prije treninga). Nakon toga se naplaćuje jedan trening.`
-      : 'Besplatno otkazivanje je prošlo, naplaćuje se jedan trening.';
+      ? `Otkazivanje je besplatno do ${timeFormat.format(deadline)} ${dayWord(deadline, now)} (${hours} sati prije događaja). Nakon toga se naplaćuje jedan događaj.`
+      : 'Besplatno otkazivanje je prošlo, naplaćuje se jedan događaj.';
     const day = dayWord(start, now);
     const subjectWhen = `${day[0].toUpperCase()}${day.slice(1)} u ${timeFormat.format(start)}`;
     const mail = send(
@@ -86,8 +86,8 @@ export function sendMilestoneNotes(store, now) {
       store,
       {
         to: OWNER_EMAIL,
-        subject: `${milestone}. trening: ${account.name}`,
-        body: `${dayWord(start, now)[0].toUpperCase()}${dayWord(start, now).slice(1)} u ${timeFormat.format(start)} (${descriptorLine(session)}) ${account.name} dolazi na svoj ${milestone}. trening.`,
+        subject: `${milestone}. događaj: ${account.name}`,
+        body: `${dayWord(start, now)[0].toUpperCase()}${dayWord(start, now).slice(1)} u ${timeFormat.format(start)} (${descriptorLine(session)}) ${account.name} dolazi na svoj ${milestone}. događaj.`,
       },
       now,
     ));

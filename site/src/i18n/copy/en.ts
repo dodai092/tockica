@@ -147,7 +147,7 @@ export const en: Copy = {
   waitlist: {
     title: 'Waitlist',
     description:
-      'Join the waitlist by 31 December and unlock 30 days of unlimited rides for €99. We open on 4 January.',
+      'Join the waitlist by 31 December and unlock 30 days of unlimited rides for €99. We open on 7 January.',
     heading: 'UNLOCK OUR LAUNCH OFFER.',
     offer: 'For everyone joining us at the start of this new chapter. This one is for you.',
     priceLine: '30 DAYS OF UNLIMITED RIDES',
@@ -157,13 +157,13 @@ export const en: Copy = {
     detailsHeading: 'Offer terms',
     deadline: 'Join the waitlist by 31 December to unlock it.',
     terms:
-      'Available to the first 30 people who purchase the offer by 31 December. After joining the waitlist, you’ll receive all the information about purchasing the offer and booking classes via e-mail. Your 30 days start on January 4, with the first class in the new Točkica na i. Bookings for the first classes open on 4 January.',
+      'Available to the first 30 people who purchase the offer by 31 December. After joining the waitlist, you’ll receive all the information about purchasing the offer and booking classes via e-mail. Your 30 days start on January 7, with the first class in the new Točkica na i. Bookings for the first classes open on 21 December.',
     notes: [
       '*Subject to class availability.',
       '*The offer is non-transferable and may only be used by the person whose account is linked to the offer.',
       '*One-time offer. No pauses or refunds.',
     ],
-    hoursHeading: 'Opening hours from 4 January',
+    hoursHeading: 'Opening hours from 7 January',
     firstName: 'First name',
     lastName: 'Last name',
     formHeading: 'Join the waitlist',
@@ -190,16 +190,16 @@ export const en: Copy = {
         title: 'Unlock the offer',
         text: 'By 31 December, buy 30 days of unlimited rides for €99. The offer is for the first 30 buyers.',
       },
-      { title: 'Ride for 30 days', text: 'Your 30 days start on January 4.' },
+      { title: 'Ride for 30 days', text: 'Your 30 days start on January 7.' },
     ],
     timeline: [
       { date: 'Dec 31', label: 'last day to join and buy' },
-      { date: 'Jan 4', label: 'we open, booking and your 30 days start' },
+      { date: 'Jan 7', label: 'we open and your 30 days start' },
     ],
   },
   waitlistThanks: {
     title: 'You are on the list',
-    text: 'Thanks for signing up. We open on 4 January, and you can buy the €99 offer until 31 December.',
+    text: 'Thanks for signing up. We open on 7 January, and you can buy the €99 offer until 31 December.',
     instagram: 'Follow us on Instagram',
     pendingMissing: 'how and when we tell you the offer is open',
     back: 'Back to the homepage',
@@ -207,7 +207,7 @@ export const en: Copy = {
   schedulePage: {
     title: 'Schedule',
     description: 'The class schedule at Točkica na i.',
-    soon: 'Classes and booking start on 4 January, and you can book up to 2 weeks ahead.',
+    soon: 'Classes start on 7 January. Booking opens on 21 December, and you can book up to 2 weeks ahead.',
     demo: { text: 'Try the booking demo (not a real booking).', link: 'Open the demo' },
     weeks: 'Week',
     prevWeek: 'Previous week',
@@ -288,7 +288,7 @@ export const en: Copy = {
     loginTitle: 'Log in',
     soonTitle: 'Booking opens soon',
     soonText: 'Online booking opens soon. This is not a real booking yet.',
-    preview: 'Classes and booking start on 4 January.',
+    preview: 'Classes start on 7 January. Booking opens on 21 December.',
     changeBike: 'Change bike',
     backToSchedule: 'Back to the schedule',
     waitlist: 'Waiting list',

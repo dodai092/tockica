@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex">
-<title>Moji treninzi</title>
+<title>Moji događaji</title>
 <style>
 /* Trainer screen, read only (options previews in Tockica/.impeccable/options/: staff-screens.html A, and
    trainer-week-markers.html A and A). Same look as the reception page: slate page, near-white button with a slate label,
@@ -69,8 +69,8 @@ ul{list-style:none;margin:0;padding:0}
 </form>
 
 <section id="screen" hidden>
-  <h1 id="title" tabindex="-1">Moji treninzi</h1>
-  <p id="empty" class="sub" hidden>Nemaš treninga u sljedećih 7 dana.</p>
+  <h1 id="title" tabindex="-1">Moji događaji</h1>
+  <p id="empty" class="sub" hidden>Nemaš događaja u sljedećih 7 dana.</p>
   <div id="classes"></div>
 </section>
 <p id="err" class="slot" role="alert"></p>
@@ -120,11 +120,11 @@ ul{list-style:none;margin:0;padding:0}
     return mark;
   };
   const firstTag = () => el('span', { class: 'tag' }, 'Prvi put');
-  const legend = () => el('div', { class: 'legend' }, firstTag(), el('span', {}, icon('star'), 'rođendan'), el('span', {}, icon('heart'), '50., 100. ili 150. trening'));
+  const legend = () => el('div', { class: 'legend' }, firstTag(), el('span', {}, icon('star'), 'rođendan'), el('span', {}, icon('heart'), '50., 100. ili 150. događaj'));
   const markers = (x) => [
     ...(x.firstTime ? [' ', firstTag()] : []),
     ...(x.birthday ? [' ', icon('star', 'rođendan')] : []),
-    ...(x.milestone ? [' ', icon('heart', `${x.milestone}. trening`, `${x.milestone}.`)] : []),
+    ...(x.milestone ? [' ', icon('heart', `${x.milestone}. događaj`, `${x.milestone}.`)] : []),
   ];
 
   // One card per class. Tapping it opens the roster under the card, read only, and tapping again closes it.

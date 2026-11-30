@@ -7,7 +7,7 @@ import test from 'node:test';
 const read = (page) => readFile(new URL(`../dist/${page}`, import.meta.url), 'utf8');
 
 for (const [page, line] of [
-  ['index.html', 'Spin treninzi u Riders Roomu.'],
+  ['index.html', 'Spin događaji u Riders Roomu.'],
   ['en/index.html', 'Spin classes in the Riders Room.'],
   ['pocetna/index.html', 'Naš signature 50-minutni rhythm spin.'],
   ['en/home/index.html', 'Our signature 50-minute rhythm spin class.'],

@@ -18,10 +18,10 @@ test('every hours range in the data has spaces around the hyphen', () => {
 });
 
 for (const [page, lang, heading] of [
-  ['index.html', 'hr', 'Radno vrijeme od 4. siječnja'],
-  ['en/index.html', 'en', 'Opening hours from 4 January'],
-  ['kontakt/index.html', 'hr', 'Radno vrijeme od 4. siječnja'],
-  ['en/contact/index.html', 'en', 'Opening hours from 4 January'],
+  ['index.html', 'hr', 'Radno vrijeme od 7. siječnja'],
+  ['en/index.html', 'en', 'Opening hours from 7 January'],
+  ['kontakt/index.html', 'hr', 'Radno vrijeme od 7. siječnja'],
+  ['en/contact/index.html', 'en', 'Opening hours from 7 January'],
 ]) {
   test(`${page}: heading, address and all seven days with their times are there`, async () => {
     const s = await section(page);

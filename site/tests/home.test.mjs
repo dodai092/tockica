@@ -197,12 +197,12 @@ test('hr: FAQ is written in Croatian, no English text and no open placeholders',
   assert.ok(!block.includes('Clean shoes'));
   assert.ok(!/data-todo=/.test(block), 'no open placeholders left in the Croatian FAQ');
   for (const line of [
-    'Koji su treninzi prikladni za početnike?',
+    'Koji su događaji prikladni za početnike?',
     'Što trebam ponijeti?',
     'Koliko ranije trebam doći?',
     'Što ako moram otkazati?',
-    'najkasnije 6 sati prije početka treninga',
-    'Što ako mi nakon 10.12. ostanu neiskorišteni treninzi?',
+    'najkasnije 6 sati prije početka događaja',
+    'Što ako mi nakon 10.12. ostanu neiskorišteni događaji?',
     'preostali kredite će se prenijeti na tvoj profil',
   ]) {
     assert.ok(block.includes(line), `missing: ${line}`);

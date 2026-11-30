@@ -88,8 +88,8 @@ input{display:block;width:100%;min-height:48px;padding:12px 14px;font:inherit;co
   const $ = (id) => document.getElementById(id);
   // Each tile is shown to the roles listed. The server enforces the access on the pages behind the tiles.
   const TILES = [
-    { roles: ['reception', 'owner'], href: '/osoblje-prijava.html', name: 'Recepcija', sub: 'Dolazak i no-show za današnje treninge' },
-    { roles: ['instructor', 'owner'], href: '/moji-treninzi.html', name: 'Moji treninzi', sub: 'Tvoji treninzi i tko je prijavljen' },
+    { roles: ['reception', 'owner'], href: '/osoblje-prijava.html', name: 'Recepcija', sub: 'Dolazak i no-show za današnje događaje' },
+    { roles: ['instructor', 'owner'], href: '/moji-treninzi.html', name: 'Moji događaji', sub: 'Tvoji događaji i tko je prijavljen' },
     { roles: ['owner'], href: '/pristup-osoblja.html', name: 'Pristup osoblja', sub: 'Dodaj, uredi i isključi osoblje' },
   ];
   // A request that never arrives answers with status 0, so every form can say "not available".

@@ -81,8 +81,8 @@ export function removeFromClass(store, { bookingId, reason, now }) {
     store,
     {
       to: account.email,
-      subject: `Uklonjen si s treninga: ${descriptorLine(session)}`,
-      body: `Uklonjen si s treninga ${descriptorLine(session)}. Razlog: ${reason}.${creditsEnabled(store) ? ' Kredit je vraćen.' : ''}`,
+      subject: `Uklonjen si s događaja: ${descriptorLine(session)}`,
+      body: `Uklonjen si s događaja ${descriptorLine(session)}. Razlog: ${reason}.${creditsEnabled(store) ? ' Kredit je vraćen.' : ''}`,
     },
     now,
   );
@@ -115,8 +115,8 @@ export function editClass(store, { classId, name, time, instructorId, themeName,
       store,
       {
         to: account.email,
-        subject: `Promjena treninga: ${descriptorLine(session)}`,
-        body: `Tvoj trening je promijenjen: ${descriptorLine(session)}, ${dateFormat.format(new Date(startsAt))} u ${timeFormat.format(new Date(startsAt))}. Rezervacija ostaje. Ako ti novi termin ne odgovara, javi nam se.`,
+        subject: `Promjena događaja: ${descriptorLine(session)}`,
+        body: `Tvoj događaj je promijenjen: ${descriptorLine(session)}, ${dateFormat.format(new Date(startsAt))} u ${timeFormat.format(new Date(startsAt))}. Rezervacija ostaje. Ako ti novi termin ne odgovara, javi nam se.`,
       },
       now,
     );
@@ -141,8 +141,8 @@ export function moveBooking(store, { bookingId, toBikeNo, now }) {
     store,
     {
       to: account.email,
-      subject: `Novi bicikl na treningu: ${descriptorLine(session)}`,
-      body: `Tvoj bicikl na treningu ${descriptorLine(session)} je promijenjen s ${from} na ${toBikeNo}.`,
+      subject: `Novi bicikl na događaju: ${descriptorLine(session)}`,
+      body: `Tvoj bicikl na događaju ${descriptorLine(session)} je promijenjen s ${from} na ${toBikeNo}.`,
     },
     now,
   );
@@ -213,8 +213,8 @@ export function cancelClass(store, classId, now, reason = null) {
       store,
       {
         to: account.email,
-        subject: `Trening je otkazan: ${descriptorLine(session)}`,
-        body: `Trening ${descriptorLine(session)} je otkazan.${creditsEnabled(store) ? ' Kredit je vraćen.' : ''}`,
+        subject: `Događaj je otkazan: ${descriptorLine(session)}`,
+        body: `Događaj ${descriptorLine(session)} je otkazan.${creditsEnabled(store) ? ' Kredit je vraćen.' : ''}`,
       },
       now,
     );

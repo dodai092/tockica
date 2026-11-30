@@ -80,7 +80,7 @@ test('editing one class changes it, mails the booked riders once, and the week i
   assert.equal(session.instructorId, 'ins_2');
   assert.equal(session.themeName, 'Retro');
   assert.equal(store.outbox.length, 1);
-  assert.match(store.outbox[0].subject, /Promjena treninga/);
+  assert.match(store.outbox[0].subject, /Promjena događaja/);
 
   generateWeek(store, MONDAY_30_NOV);
   assert.equal(store.classes.length, before);
@@ -151,7 +151,7 @@ test('the owner is mailed the day before a rider reaches the 50th class, once', 
 
   assert.equal(mails.length, 1);
   assert.equal(mails[0].to, 'info@tockicanai.hr');
-  assert.match(mails[0].subject, /50\. trening/);
+  assert.match(mails[0].subject, /50\. događaj/);
   assert.match(mails[0].body, /Test Klijent 1/);
   assert.equal(sendMilestoneNotes(store, dayBefore).length, 0);
 });

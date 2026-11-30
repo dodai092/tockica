@@ -34,7 +34,7 @@ export function confirmationMail(store, booking, session, account, deadline) {
   return {
     to: account.email,
     subject: `Rezervirano: ${descriptorLine(session)}`,
-    body: `Bok ${firstName(account)},\n\nrezervirano: ${descriptorLine(session)}, ${when(session)}, ${bike(booking)}.${notes(store, booking, session)}\n\nOtkazivanje je besplatno do ${timeFormat.format(deadline)}, ${dateFormat.format(deadline)} (${hours} sati prije treninga).\n\nTočkica na i`,
+    body: `Bok ${firstName(account)},\n\nrezervirano: ${descriptorLine(session)}, ${when(session)}, ${bike(booking)}.${notes(store, booking, session)}\n\nOtkazivanje je besplatno do ${timeFormat.format(deadline)}, ${dateFormat.format(deadline)} (${hours} sati prije događaja).\n\nTočkica na i`,
     action: { label: 'Otkaži rezervaciju', url: store.settings.cancelUrl ?? `${store.settings.appUrl ?? APP_URL}#racun/otkazi/${booking.id}` },
   };
 }
@@ -42,7 +42,7 @@ export function confirmationMail(store, booking, session, account, deadline) {
 export function cancellationMail(booking, session, account, free, hours) {
   const outcome = free
     ? 'Otkazano na vrijeme, bez naplate.'
-    : `Otkazano manje od ${hours} sati prije treninga, naplaćuje se jedan trening.`;
+    : `Otkazano manje od ${hours} sati prije događaja, naplaćuje se jedan događaj.`;
   return {
     to: account.email,
     subject: `Otkazano: ${descriptorLine(session)}`,

@@ -183,7 +183,7 @@ export function onBikeFreed(store, classId, now, exceptAccountId = null) {
         {
           to: account.email,
           subject: `Oslobodilo se mjesto: ${descriptorLine(session)}`,
-          body: `Oslobodilo se mjesto na treningu ${descriptorLine(session)}. Tko prvi rezervira, dobiva bicikl.`,
+          body: `Oslobodilo se mjesto na događaju ${descriptorLine(session)}. Tko prvi rezervira, dobiva bicikl.`,
         },
         now,
       );

@@ -52,19 +52,22 @@ test('isBookable opens up to 14 days ahead, later days are not open yet', () => 
   assert.equal(isBookable('2026-12-07T07:30:00+01:00', sunday, '2000-01-01'), false);
 });
 
-// Antun, 2026-11-25 (from Dunia): booking opens on 4 January, the same day as the first class and the same day the
-// app's database allows (settings.booking_opens_on).
-test('by default nothing can be booked before 4 January, and from that day it can', () => {
-  assert.equal(isBookable('2027-01-04T07:30:00+01:00', new Date('2027-01-03T23:30:00+01:00')), false);
-  assert.equal(isBookable('2027-01-04T07:30:00+01:00', new Date('2027-01-04T00:30:00+01:00')), true);
-  assert.equal(isBookable('2027-01-18T07:30:00+01:00', new Date('2027-01-04T09:00:00+01:00')), true);
-  assert.equal(isBookable('2027-01-19T07:30:00+01:00', new Date('2027-01-04T09:00:00+01:00')), false);
+// Antun, 2026-11-30 (from Dunia): booking opens on 21 December and the first class is on 7 January. The whole first week
+// of classes opens at once, then the 14-day window rolls as usual.
+test('by default nothing can be booked before 21 December, then the whole first week opens at once', () => {
+  assert.equal(isBookable('2027-01-07T17:30:00+01:00', new Date('2026-12-20T23:30:00+01:00')), false);
+  const opening = new Date('2026-12-21T00:30:00+01:00');
+  assert.equal(isBookable('2027-01-07T17:30:00+01:00', opening), true);
+  assert.equal(isBookable('2027-01-10T11:30:00+01:00', opening), true);
+  assert.equal(isBookable('2027-01-11T07:30:00+01:00', opening), false);
+  assert.equal(isBookable('2027-01-11T07:30:00+01:00', new Date('2026-12-28T09:00:00+01:00')), true);
+  assert.equal(isBookable('2027-01-12T17:30:00+01:00', new Date('2026-12-28T09:00:00+01:00')), false);
 });
 
-test('no copy still says booking opens on 21 December, in either language', async () => {
+test('no copy still names 4 January, in either language', async () => {
   for (const lang of ['hr', 'en']) {
     const copy = await readFile(new URL(`../src/i18n/copy/${lang}.ts`, import.meta.url), 'utf8');
-    assert.doesNotMatch(copy, /21\.12|21\. ?prosinca|21 December|December 21|Dec 21/, lang);
+    assert.doesNotMatch(copy, /(?<!\d)4\.1\.|(?<!\d)4\. ?siječnja|\b4 January|January 4\b|Jan 4\b/, lang);
   }
 });
 

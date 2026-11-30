@@ -182,9 +182,17 @@ test("mock schedule: a Sunday still starts at that week's Monday, summer time ke
   assert.ok(hours.has('17:30'));
 });
 
-test('mock schedule: nothing before the first class day, 4 January', () => {
+test('mock schedule: nothing before the first class day, Thursday 7 January', () => {
   const all = buildMockSchedule(new Date('2026-11-19T10:00:00+01:00'));
-  assert.equal(studioDate(all[0].startsAt), '2027-01-04');
+  assert.equal(studioDate(all[0].startsAt), '2027-01-07');
+});
+
+test('mock schedule: Sunday is Ena at 09:30 and 10:30, then Dunia at 11:30', () => {
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zagreb', timeStyle: 'short' });
+  const sunday = buildMockSchedule(new Date('2027-01-13T10:00:00+01:00'))
+    .filter((c) => studioDate(c.startsAt) === '2027-01-17')
+    .map((c) => `${time.format(new Date(c.startsAt))} ${c.instructor}`);
+  assert.deepEqual(sunday, ['09:30 Ena', '10:30 Ena', '11:30 Dunia']);
 });
 
 test('mock schedule: has full classes and nearly full ones', () => {

@@ -197,7 +197,7 @@ test('a bike just taken: says so, frees the map, and another bike can be booked'
 });
 
 for (const [code, text] of [
-  ['booking_not_open', 'kreću 4. siječnja'],
+  ['booking_not_open', 'Rezervacije se otvaraju 21. prosinca'],
   ['already_booked', 'Već imaš bicikl'],
   ['not_bookable', 'više se ne može rezervirati'],
   ['no_credit', 'Nemaš dostupnih kredita'],

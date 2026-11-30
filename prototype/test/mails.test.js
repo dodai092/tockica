@@ -28,7 +28,7 @@ test('booking mails a confirmation with the bike, the free-cancel time and a can
   assert.equal(mail.subject, 'Rezervirano: SOUL test');
   assert.match(mail.body, /^Bok Test,/);
   assert.match(mail.body, /SOUL test, ponedjeljak, 30\.11\. u 10:00, bicikl 4\./);
-  assert.match(mail.body, /Otkazivanje je besplatno do 04:00, ponedjeljak, 30\.11\. \(6 sati prije treninga\)\./);
+  assert.match(mail.body, /Otkazivanje je besplatno do 04:00, ponedjeljak, 30\.11\. \(6 sati prije događaja\)\./);
   assert.deepEqual(mail.action, { label: 'Otkaži rezervaciju', url: `https://rezervacije.tockicanai.hr/#racun/otkazi/${booking.id}` });
   assert.doesNotMatch(mail.body, /kredit|https?:/);
 });
@@ -72,7 +72,7 @@ test('a late cancel mails that one class is charged', () => {
 
   cancelBooking(store, booking.id, new Date(Date.parse(session.startsAt) - 2 * HOUR));
 
-  assert.match(store.outbox[0].body, /naplaćuje se jedan trening/);
+  assert.match(store.outbox[0].body, /naplaćuje se jedan događaj/);
   assert.doesNotMatch(store.outbox[0].body, /kredit/);
 });
 

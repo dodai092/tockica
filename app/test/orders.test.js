@@ -55,13 +55,13 @@ test('the offer order takes its price from the server, whatever the client sends
   assert.ok(new Date(o.expires_at) > sale);
 });
 
-test('only people who joined by 31 December can buy the offer, and only 4 to 31 January', async () => {
+test('only people who joined by 31 December can buy the offer, and only 7 to 31 January', async () => {
   assert.equal(await code(createOrder(db, { accountId: 'acc_none', kind: 'waitlist_offer' }, sale)), 'not_eligible');
   assert.equal(await code(createOrder(db, { accountId: 'acc_late', kind: 'waitlist_offer' }, sale)), 'not_eligible');
   const sold = (iso) => createOrder(db, { accountId: 'acc_1', kind: 'waitlist_offer' }, new Date(iso));
-  assert.equal(await code(sold('2027-01-03T22:30:00Z')), 'sale_closed'); // 23:30 on 3 January in Zagreb
+  assert.equal(await code(sold('2027-01-06T22:30:00Z')), 'sale_closed'); // 23:30 on 6 January in Zagreb
   assert.equal(await code(sold('2027-01-31T23:30:00Z')), 'sale_closed'); // 00:30 on 1 February in Zagreb
-  await sold('2027-01-03T23:30:00Z'); // 00:30 on 4 January, open
+  await sold('2027-01-06T23:30:00Z'); // 00:30 on 7 January, open
 });
 
 test('one open offer order per account, a new one after it expires', async () => {
