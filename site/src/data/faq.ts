@@ -25,7 +25,7 @@ export const faq: FaqItem[] = [
   {
     q: { hr: 'Koliko ranije trebam doći?', en: 'How early should I arrive?' },
     a: {
-      hr: 'Ako dolaziš prvi put, dođi 15 minuta ranije kako bi imao dovoljno vremena namjestiti bicikl, upoznati se s konceptom događaja i prostorom prije početka.',
+      hr: 'Ako dolaziš prvi put, dođi 15 minuta ranije kako bi imao dovoljno vremena namjestiti bicikl, upoznati se s konceptom treninga i prostorom prije početka.',
       en: 'If you are new, arrive 15 minutes early so you have enough time to set up your bike, get familiar with the workout concept, and settle into the studio before class starts.',
     },
   },
@@ -37,15 +37,14 @@ export const faq: FaqItem[] = [
       en: 'Cancellation window is 6 hours prior to the lesson.\nIf you cancel later, the class is not refunded.',
     },
   },
-  // Dunia's own text in both languages (2026-11-17), reproduced exactly, "kredite" included. In the Croatian, "trening"
-  // is now "događaj" (her note of 2026-11-30).
+  // Dunia's own text in both languages (2026-11-17), reproduced exactly, "kredite" included.
   {
     q: {
-      hr: 'Što ako mi nakon 10.12. ostanu neiskorišteni događaji?',
+      hr: 'Što ako mi nakon 10.12. ostanu neiskorišteni treninzi?',
       en: 'What if I still have unused classes after 10 December?',
     },
     a: {
-      hr: 'Ako ti nakon 10.12. ostane koji neiskorišteni događaj, preostali kredite će se prenijeti na tvoj profil i moći ćeš ih iskoristiti na spin događajima nakon ponovnog otvaranja Točkice.',
+      hr: 'Ako ti nakon 10.12. ostane koji neiskorišteni trening, preostali kredite će se prenijeti na tvoj profil i moći ćeš ih iskoristiti na spin treninzima nakon ponovnog otvaranja Točkice.',
       en: 'If you have any unused classes remaining after 10 December, they will be transferred to your account so you can use them for spin classes once the studio reopens in 2027.',
     },
   },

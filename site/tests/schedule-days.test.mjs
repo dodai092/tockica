@@ -54,9 +54,10 @@ test('isBookable opens up to 14 days ahead, later days are not open yet', () => 
 
 // Antun, 2026-11-30 (from Dunia): booking opens on 21 December and the first class is on 7 January. The whole first week
 // of classes opens at once, then the 14-day window rolls as usual.
-test('by default nothing can be booked before 21 December, then the whole first week opens at once', () => {
+test('by default nothing can be booked before 21 December at 10:00, then the whole first week opens at once', () => {
   assert.equal(isBookable('2027-01-07T17:30:00+01:00', new Date('2026-12-20T23:30:00+01:00')), false);
-  const opening = new Date('2026-12-21T00:30:00+01:00');
+  assert.equal(isBookable('2027-01-07T17:30:00+01:00', new Date('2026-12-21T09:59:00+01:00')), false);
+  const opening = new Date('2026-12-21T10:00:00+01:00');
   assert.equal(isBookable('2027-01-07T17:30:00+01:00', opening), true);
   assert.equal(isBookable('2027-01-10T11:30:00+01:00', opening), true);
   assert.equal(isBookable('2027-01-11T07:30:00+01:00', opening), false);
@@ -74,5 +75,5 @@ test('no copy still names 4 January, in either language', async () => {
 test('isBookable is false before the opening day, whatever the week', () => {
   const now = new Date('2027-01-03T20:00:00+01:00');
   assert.equal(isBookable('2027-01-03T21:00:00+01:00', now, '2027-01-04'), false);
-  assert.equal(isBookable('2027-01-05T07:30:00+01:00', new Date('2027-01-04T08:00:00+01:00'), '2027-01-04'), true);
+  assert.equal(isBookable('2027-01-05T07:30:00+01:00', new Date('2027-01-04T10:00:00+01:00'), '2027-01-04'), true);
 });

@@ -55,7 +55,7 @@ sent to them as marketing mail.
 ### Waitlist offer
 
 €100 for 30 days of unlimited rides. Joining the **Waitlist** by 31 December unlocks it. It can be bought from
-7 January (opening day) to 31 January, and the 30 days start on the day of purchase. "Unlimited" covers all spin
+until 31 December, and the 30 days start on 7 January (opening day) for everyone. "Unlimited" covers all spin
 classes. Subject to class availability, not transferable (only the account it is linked to), no pause, no refund.
 Stated openly on the waitlist page, because it is the reason to join.
 

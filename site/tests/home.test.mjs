@@ -203,7 +203,7 @@ test('hr: FAQ is written in Croatian, no English text and no open placeholders',
     'Koliko ranije trebam doći?',
     'Što ako moram otkazati?',
     'najkasnije 6 sati prije početka događaja',
-    'Što ako mi nakon 10.12. ostanu neiskorišteni događaji?',
+    'Što ako mi nakon 10.12. ostanu neiskorišteni treninzi?',
     'preostali kredite će se prenijeti na tvoj profil',
   ]) {
     assert.ok(block.includes(line), `missing: ${line}`);

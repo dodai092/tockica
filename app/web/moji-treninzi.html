@@ -120,11 +120,11 @@ ul{list-style:none;margin:0;padding:0}
     return mark;
   };
   const firstTag = () => el('span', { class: 'tag' }, 'Prvi put');
-  const legend = () => el('div', { class: 'legend' }, firstTag(), el('span', {}, icon('star'), 'rođendan'), el('span', {}, icon('heart'), '50., 100. ili 150. događaj'));
+  const legend = () => el('div', { class: 'legend' }, firstTag(), el('span', {}, icon('star'), 'rođendan'), el('span', {}, icon('heart'), '50., 100. ili 150. dolazak'));
   const markers = (x) => [
     ...(x.firstTime ? [' ', firstTag()] : []),
     ...(x.birthday ? [' ', icon('star', 'rođendan')] : []),
-    ...(x.milestone ? [' ', icon('heart', `${x.milestone}. događaj`, `${x.milestone}.`)] : []),
+    ...(x.milestone ? [' ', icon('heart', `${x.milestone}. dolazak`, `${x.milestone}.`)] : []),
   ];
 
   // One card per class. Tapping it opens the roster under the card, read only, and tapping again closes it.

@@ -151,7 +151,7 @@ test('the owner is mailed the day before a rider reaches the 50th class, once', 
 
   assert.equal(mails.length, 1);
   assert.equal(mails[0].to, 'info@tockicanai.hr');
-  assert.match(mails[0].subject, /50\. događaj/);
+  assert.match(mails[0].subject, /50\. dolazak/);
   assert.match(mails[0].body, /Test Klijent 1/);
   assert.equal(sendMilestoneNotes(store, dayBefore).length, 0);
 });

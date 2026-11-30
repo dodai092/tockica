@@ -27,7 +27,7 @@ export const legal: { hr: Doc; en: Doc } = {
           'Paketi i krediti: svaki paket ima svoje trajanje i datum početka valjanosti. Uvjeti paketa određuju može li se paket pauzirati i je li prenosiv na drugu osobu.',
           'Unlimited ponude: neprenosive su i koriste se isključivo preko računa osobe koja ih je kupila. Rezervacije ovise o dostupnosti mjesta i ne jamče mjesto na određenom događaju.',
           'Kašnjenje: nakon početka događaja ulazak se ne može jamčiti zbog namještanja bicikla i sigurnosti.',
-          'Prvi dolazak: ako dolaziš prvi put, dođi 15 minuta ranije kako bi se upoznao/la sa studijem i konceptom događaja te namjestio/la bicikl.',
+          'Prvi dolazak: ako dolaziš prvi put, dođi 15 minuta ranije kako bi se upoznao/la sa studijem i konceptom treninga te namjestio/la bicikl.',
           'Oprema: čiste tenisice obavezne su. Voda i ručnik su preporučeni. Svježi ručnici i voda dostupni su u studiju prema dostupnosti.',
           'Otkazivanje događaja od strane Točkice: kredit se automatski vraća na tvoj profil. Točkica zadržava pravo zamijeniti instruktora bez otkazivanja termina.',
           'Osobne stvari: studio ne preuzima odgovornost za stvari ostavljene bez nadzora, u granicama dopuštenim zakonom.',
@@ -97,7 +97,7 @@ export const legal: { hr: Doc; en: Doc } = {
         ul: [
           'Lista čekanja i korisnički račun: ime, prezime, e-mail i datum rođenja. Koristimo ih da napravimo tvoj račun, javimo ti kako kupiti ponudu i rezervirati termine te da s tobom proslavimo rođendan u studiju. Osnova: ugovor, a za datum rođenja tvoja privola.',
           'Prijava: lozinku spremamo samo kao sažetak iz kojeg se ne može pročitati. Ako se prijaviš Google računom, od Googlea dobivamo e-mail i ime.',
-          'Rezervacije i dolasci: koji si događaj i bicikl rezervirao/la, otkazivanja, dolazak na događaj (bilježi se na recepciji) i broj događaja. Koristimo ih za rad studija, pravila otkazivanja i besplatan događaj za 50., 100. i 150. događaj. Osnova: ugovor.',
+          'Rezervacije i dolasci: koji si događaj i bicikl rezervirao/la, otkazivanja, dolazak na događaj (bilježi se na recepciji) i broj događaja. Koristimo ih za rad studija, pravila otkazivanja i besplatan događaj za 50., 100. i 150. dolazak. Osnova: ugovor.',
           'Plaćanja: što si kupio/la, iznos i datum. Podatke o kartici ne vidimo i ne spremamo, obrađuje ih pružatelj plaćanja. Račune čuvamo koliko to traži zakon. Osnova: ugovor i zakonska obveza.',
           'Izjava prije prvog događaja: ime, prezime, kontakt podaci, kontakt za hitne slučajeve, izjava o zdravstvenom stanju i datum prihvaćanja. Osnova: tvoja privola.',
           'Poruke iz kontakt obrasca: ime, e-mail i tekst poruke. Koristimo ih da ti odgovorimo. Osnova: naš legitimni interes da odgovorimo na upit.',

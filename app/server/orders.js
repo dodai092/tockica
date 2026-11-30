@@ -29,7 +29,7 @@ export async function createOrder(db, { accountId, kind, packId }, now = new Dat
   let pack = null;
   if (kind === 'waitlist_offer') {
     if (!account.waitlist_joined_at || studioDay(account.waitlist_joined_at) > OFFER.joinDeadline) throw new OrderError('not_eligible');
-    if (today < OFFER.saleFrom || today > OFFER.saleTo) throw new OrderError('sale_closed');
+    if (today > OFFER.saleTo) throw new OrderError('sale_closed');
     await db.query('select 1 from settings for update');
     const s = (
       await db.query(
@@ -120,8 +120,16 @@ export async function handleCallback(db, gateway, { body, headers }, now = new D
       try {
         await tx.query(
           `insert into passes (id, account_id, kind, valid_from, valid_to, price_cents, order_id, paid_on)
-           values ($1, $2, 'waitlist_offer', $3, $4, $5, $6, $3)`,
-          [newId('ps'), order.account_id, day, studioTime.addDays(day, OFFER.days), order.amount_cents, order.id]
+           values ($1, $2, 'waitlist_offer', $3, $4, $5, $6, $7)`,
+          [
+            newId('ps'),
+            order.account_id,
+            OFFER.validFrom,
+            studioTime.addDays(OFFER.validFrom, OFFER.days - 1),
+            order.amount_cents,
+            order.id,
+            day,
+          ]
         );
       } catch (e) {
         if (clash(e, 'passes_one_offer_per_account')) throw new OrderError('double_payment');

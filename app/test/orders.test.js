@@ -15,7 +15,7 @@ before(async () => {
 });
 after(() => db.close());
 
-const sale = new Date('2027-01-10T10:00:00Z');
+const sale = new Date('2026-12-22T10:00:00Z');
 const fake = {
   parse: (body) => {
     const m = JSON.parse(body);
@@ -55,13 +55,12 @@ test('the offer order takes its price from the server, whatever the client sends
   assert.ok(new Date(o.expires_at) > sale);
 });
 
-test('only people who joined by 31 December can buy the offer, and only 7 to 31 January', async () => {
+test('only people who joined by 31 December can buy the offer, and only until 31 December', async () => {
   assert.equal(await code(createOrder(db, { accountId: 'acc_none', kind: 'waitlist_offer' }, sale)), 'not_eligible');
   assert.equal(await code(createOrder(db, { accountId: 'acc_late', kind: 'waitlist_offer' }, sale)), 'not_eligible');
   const sold = (iso) => createOrder(db, { accountId: 'acc_1', kind: 'waitlist_offer' }, new Date(iso));
-  assert.equal(await code(sold('2027-01-06T22:30:00Z')), 'sale_closed'); // 23:30 on 6 January in Zagreb
-  assert.equal(await code(sold('2027-01-31T23:30:00Z')), 'sale_closed'); // 00:30 on 1 February in Zagreb
-  await sold('2027-01-06T23:30:00Z'); // 00:30 on 7 January, open
+  assert.equal(await code(sold('2026-12-31T23:30:00Z')), 'sale_closed'); // 00:30 on 1 January in Zagreb
+  await sold('2026-12-31T22:30:00Z'); // 23:30 on 31 December, still open
 });
 
 test('one open offer order per account, a new one after it expires', async () => {
@@ -84,13 +83,13 @@ test('a pack order takes its price from the packs table and refuses an inactive 
   assert.equal(await code(createOrder(db, { accountId: 'acc_1', kind: 'pack', packId: 'pk_old' }, sale)), 'unknown_pack');
 });
 
-test('a paid callback records the payment, marks the order paid and grants a 30 day pass from the day of purchase', async () => {
+test('a paid callback records the payment, marks the order paid and grants a 30 day pass, 7 January to 5 February', async () => {
   const o = await createOrder(db, { accountId: 'acc_1', kind: 'waitlist_offer' }, sale);
   const r = await handleCallback(db, fake, { body: cb(o) }, sale);
   assert.equal(r.duplicate, false);
   assert.equal((await orderState(db, o.id, 'acc_1')).status, 'paid');
   const p = (await db.query(`select valid_from::text as f, valid_to::text as t, price_cents, order_id, paid_on::text as paid from passes`)).rows;
-  assert.deepEqual(p, [{ f: '2027-01-10', t: '2027-02-09', price_cents: 9900, order_id: o.id, paid: '2027-01-10' }]);
+  assert.deepEqual(p, [{ f: '2027-01-07', t: '2027-02-05', price_cents: 9900, order_id: o.id, paid: '2026-12-22' }]);
   assert.equal(await count('payments'), 1);
 });
 

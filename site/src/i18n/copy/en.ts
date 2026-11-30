@@ -207,7 +207,7 @@ export const en: Copy = {
   schedulePage: {
     title: 'Schedule',
     description: 'The class schedule at Točkica na i.',
-    soon: 'Classes start on 7 January. Booking opens on 21 December, and you can book up to 2 weeks ahead.',
+    soon: 'Classes start on 7 January. Booking opens on 21 December at 10:00 for the whole first week, 7 to 10 January. You can book later classes up to 2 weeks ahead.',
     demo: { text: 'Try the booking demo (not a real booking).', link: 'Open the demo' },
     weeks: 'Week',
     prevWeek: 'Previous week',

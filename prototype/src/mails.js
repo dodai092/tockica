@@ -42,7 +42,7 @@ export function confirmationMail(store, booking, session, account, deadline) {
 export function cancellationMail(booking, session, account, free, hours) {
   const outcome = free
     ? 'Otkazano na vrijeme, bez naplate.'
-    : `Otkazano manje od ${hours} sati prije događaja, naplaćuje se jedan događaj.`;
+    : `Otkazano manje od ${hours} sati prije događaja, gubiš jedan dolazak.`;
   return {
     to: account.email,
     subject: `Otkazano: ${descriptorLine(session)}`,

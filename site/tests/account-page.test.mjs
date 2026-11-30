@@ -211,11 +211,11 @@ test('under six hours: the card and the question say it is charged, and so does 
   const t = await open({ mine: { bookings: [LATE()], waitlist: [] } });
   await t.shows('manje od 6 sati');
   await t.next.locator('[data-ask]').click();
-  await t.shows('Otkazati bicikl 7? Naplaćuje se jedan događaj.');
+  await t.shows('Otkazati bicikl 7? Gubiš jedan dolazak.');
   await t.button('Da, otkaži').click();
   t.app.mine = { bookings: [], waitlist: [] };
   await t.answer(200, { status: 'late_cancel' });
-  await t.says('Otkazano. Naplaćuje se jedan događaj.');
+  await t.says('Otkazano. Gubiš jedan dolazak.');
   await t.shows('Nemaš rezervacija.');
   await t.done();
 });
@@ -224,7 +224,7 @@ test('the app decides what it costs: a late answer is shown even if the question
   const t = await open();
   await t.cancel();
   await t.answer(200, { status: 'late_cancel' });
-  await t.says('Naplaćuje se jedan događaj.');
+  await t.says('Gubiš jedan dolazak.');
   await t.done();
 });
 

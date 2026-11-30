@@ -72,7 +72,7 @@ test('a late cancel mails that one class is charged', () => {
 
   cancelBooking(store, booking.id, new Date(Date.parse(session.startsAt) - 2 * HOUR));
 
-  assert.match(store.outbox[0].body, /naplaćuje se jedan događaj/);
+  assert.match(store.outbox[0].body, /gubiš jedan dolazak/);
   assert.doesNotMatch(store.outbox[0].body, /kredit/);
 });
 

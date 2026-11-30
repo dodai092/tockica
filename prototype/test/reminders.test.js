@@ -33,7 +33,7 @@ test('a class within 24 hours mails each booked rider once, with bike and free-c
   const mail = mails.find((m) => m.to === 'test1@example.com');
   assert.match(mail.body, /^Bok Test,/);
   assert.match(mail.body, /bicikl 4/);
-  assert.match(mail.body, /Otkazivanje je besplatno do 04:00 sutra \(6 sati prije događaja\)\. Nakon toga se naplaćuje jedan događaj\./);
+  assert.match(mail.body, /Otkazivanje je besplatno do 04:00 sutra \(6 sati prije događaja\)\. Nakon toga gubiš jedan dolazak\./);
   assert.doesNotMatch(mail.body, /kredit/);
 });
 
@@ -84,7 +84,7 @@ test('inside the 6 hour window the mail says free cancelling is over', () => {
 
   const [mail] = sendReminders(store, at(5));
 
-  assert.match(mail.body, /Besplatno otkazivanje je prošlo, naplaćuje se jedan događaj\./);
+  assert.match(mail.body, /Besplatno otkazivanje je prošlo, gubiš jedan dolazak\./);
 });
 
 test('the mail carries a cancel link for that booking', () => {
