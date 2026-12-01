@@ -105,6 +105,16 @@ test('paying for a pack grants a lot with the pack\'s classes and validity, once
   assert.equal(new Date(l[0].expires_at).toISOString(), day(45));
 });
 
+test('a pack paid for in December expires counting from the first class day', async () => {
+  const december = new Date('2026-12-20T12:00:00Z');
+  const o = await createOrder(db, { accountId: 'acc_1', kind: 'pack', packId: 'pk_5' }, december);
+  const gateway = { parse: (b) => ({ valid: true, ...JSON.parse(b), status: 'succeeded' }) };
+  const body = JSON.stringify({ providerRef: 'PW-DEC', orderId: o.id, amountCents: o.amount_cents });
+  await handleCallback(db, gateway, { body }, december, { pack: (tx, order) => grantPackForOrder(tx, order, december) });
+  // 45 days from 7 January 00:00 in Zagreb.
+  assert.equal(new Date((await db.query('select expires_at from lots')).rows[0].expires_at).toISOString(), '2027-02-20T23:00:00.000Z');
+});
+
 test('old classes typed in for an email wait unclaimed, and become a legacy lot when that person signs up', async () => {
   await addLegacyClasses(db, { email: ' Ana@Example.com ', classes: 3, expiresOn: '2027-03-31' }, now);
   const w = (await db.query('select email, classes, claimed_by from legacy_packs')).rows;

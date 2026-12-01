@@ -9,6 +9,7 @@ import {
   nextExpiry,
   NoCreditError,
 } from '../src/ledger.js';
+import { studioTime } from '../src/time.js';
 
 const NOW = new Date('2026-11-05T08:00:00Z');
 
@@ -102,6 +103,28 @@ test('grantPack expires after the pack validity', () => {
   assert.equal(granted.remaining, 1);
   assert.equal(granted.expiresAt, '2026-12-05T08:00:00.000Z');
   assert.equal(granted.origin, 'purchase');
+});
+
+function openingStore(settings = { firstClassOn: '2027-01-07' }) {
+  const store = createStore(NOW);
+  Object.assign(store.settings, settings);
+  store.packs.push({ id: 'pk_30', name: '30 dana', classes: 1, validDays: 30 });
+  return store;
+}
+
+test('pack bought before the first class counts from it', () => {
+  const granted = grantPack(openingStore(), 'acc_test1', 'pk_30', new Date('2026-12-20T12:00:00Z'));
+  assert.equal(granted.expiresAt, studioTime.toUtc('2027-02-06T00:00'));
+});
+
+test('pack bought after the first class counts from now', () => {
+  const granted = grantPack(openingStore(), 'acc_test1', 'pk_30', new Date('2027-01-10T12:00:00Z'));
+  assert.equal(granted.expiresAt, '2027-02-09T12:00:00.000Z');
+});
+
+test('no first class day keeps validity counting from now', () => {
+  const granted = grantPack(openingStore({}), 'acc_test1', 'pk_30', new Date('2026-12-20T12:00:00Z'));
+  assert.equal(granted.expiresAt, '2027-01-19T12:00:00.000Z');
 });
 
 test('balance counts only unexpired remaining credits', () => {

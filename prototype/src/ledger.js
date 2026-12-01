@@ -19,11 +19,14 @@ function isUsable(lot, now) {
 
 export function grantPack(store, accountId, packId, now) {
   const pack = store.packs.find((p) => p.id === packId);
+  // A pack bought before the studio's first class day counts its validity from that day.
+  const { firstClassOn } = store.settings;
+  const opening = firstClassOn ? Date.parse(studioTime.toUtc(`${firstClassOn}T00:00`)) : 0;
   const granted = {
     id: newId('lot'),
     accountId,
     packId,
-    expiresAt: new Date(now.getTime() + pack.validDays * DAY_MS).toISOString(),
+    expiresAt: new Date(Math.max(now.getTime(), opening) + pack.validDays * DAY_MS).toISOString(),
     remaining: pack.classes,
     origin: 'purchase',
   };
