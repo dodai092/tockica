@@ -22,7 +22,7 @@ const WRITE = {
 };
 const TABLE = { spentLog: 'spent_log', restoredLog: 'restored_log', legacyPacks: 'legacy_packs' };
 const tbl = (k) => TABLE[k] ?? k;
-const READ_ONLY = ['accounts', 'classes', 'instructors', 'packs'];
+const READ_ONLY = ['accounts', 'classes', 'instructors', 'packs', 'passes'];
 
 /**
  * Load, run, write back, inside the transaction `db` is already in. `db` is a single connection. Used on its own to
@@ -32,7 +32,7 @@ export async function runInStore(db, scope, fn) {
   const q = async (sql, params) => (await db.query(sql, params)).rows.map(fromRow);
   const store = {
     accounts: [], classes: [], instructors: [], bookings: [], waitlist: [], waivers: [], outbox: [],
-    lots: [], spentLog: [], restoredLog: [], legacyPacks: [], packs: [],
+    lots: [], spentLog: [], restoredLog: [], legacyPacks: [], packs: [], passes: [],
   };
 
   if (scope.classId) {
@@ -46,6 +46,12 @@ export async function runInStore(db, scope, fn) {
     store.waivers = await q('select * from waivers where account_id = $1', [scope.accountId]);
     // Locked, so one account booking two classes at once cannot spend the same last credit twice.
     store.lots = await q('select * from lots where account_id = $1 for update', [scope.accountId]);
+    // Only paid ones. Their days are plain studio dates, read as text like the opening day below.
+    store.passes = await q(
+      `select id, account_id, kind, to_char(valid_from, 'YYYY-MM-DD') as valid_from, to_char(valid_to, 'YYYY-MM-DD') as valid_to
+         from passes where account_id = $1 and paid_on is not null`,
+      [scope.accountId]
+    );
     const email = store.accounts[0]?.email.trim().toLowerCase();
     if (email) store.legacyPacks = await q('select * from legacy_packs where email = $1 and claimed_by is null for update', [email]);
   }
@@ -57,8 +63,8 @@ export async function runInStore(db, scope, fn) {
   }
   store.packs = await q('select id, name, classes, valid_days from packs');
   store.instructors = (await q('select id, full_name from instructors')).map((i) => ({ id: i.id, name: i.fullName }));
-  // The opening day is a plain studio date. Read as text so no time zone can move it.
-  const s = (await q("select *, to_char(booking_opens_on, 'YYYY-MM-DD') as opens from settings"))[0];
+  // The opening days are plain studio dates. Read as text so no time zone can move them.
+  const s = (await q("select *, to_char(booking_opens_on, 'YYYY-MM-DD') as opens, to_char(first_class_on, 'YYYY-MM-DD') as first_class from settings"))[0];
   store.settings = {
     dayOfWeek: s.releaseDayOfWeek,
     hour: s.releaseHour,
@@ -66,12 +72,13 @@ export async function runInStore(db, scope, fn) {
     returnedCreditDays: s.returnedCreditDays,
     credits: s.creditsEnabled,
     bookingOpensOn: s.opens,
+    firstClassOn: s.firstClass,
     cancelUrl: scope.cancelUrl, // where a mail's cancel button leads, unset outside the routes that send one
     maxBikesPerClass: 1, // Antun, 2026-11-25: one bike per account in a class for now.
   };
   store.waiverText = { version: s.termsVersion, text: '' };
 
-  const before = Object.fromEntries(Object.keys({ ...WRITE, accounts: 0, classes: 0, instructors: 0, packs: 0 }).map((k) => [k, JSON.stringify(store[k])]));
+  const before = Object.fromEntries(Object.keys({ ...WRITE, accounts: 0, classes: 0, instructors: 0, packs: 0, passes: 0 }).map((k) => [k, JSON.stringify(store[k])]));
   const loaded = Object.fromEntries(Object.keys(WRITE).map((k) => [k, new Map(store[k].map((r) => [r.id, JSON.stringify(r)]))]));
 
   const result = await fn(store);
