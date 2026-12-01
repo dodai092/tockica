@@ -1,7 +1,7 @@
 // Stripe over fetch, no SDK (ADR 0010): the Checkout Session the buyer pays on, and the signed webhook that reports the
 // payment. The webhook is the gateway handleCallback in orders.js expects. The seller's keys are handed in.
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { OrderError } from './orders.js';
+import { OrderError, PAGE_AFTER_ORDER_SECONDS } from './orders.js';
 
 const SESSIONS_URL = 'https://api.stripe.com/v1/checkout/sessions';
 
@@ -17,7 +17,7 @@ export async function createCheckout({ secretKey, order, description, successUrl
     client_reference_id: order.id,
     'metadata[order_id]': order.id,
     // A minute past the order's own end, because Stripe refuses less than 30 minutes from its own clock.
-    expires_at: String(Math.floor(new Date(order.expires_at).getTime() / 1000) + 60),
+    expires_at: String(Math.floor(new Date(order.expires_at).getTime() / 1000) + PAGE_AFTER_ORDER_SECONDS),
     success_url: successUrl,
     cancel_url: cancelUrl,
   });
@@ -39,6 +39,27 @@ export async function createCheckout({ secretKey, order, description, successUrl
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.url) throw unavailable(`${res.status} ${data?.error?.message ?? ''}`);
   return { id: data.id, url: data.url };
+}
+
+/**
+ * Closes a payment page so it can no longer be paid. False when Stripe refuses, which it does for a page that was paid,
+ * or cannot be reached. Then the page has to count as one that may still be paid.
+ */
+export async function expireCheckout({ secretKey, sessionId, fetchFn = fetch }) {
+  try {
+    const res = await fetchFn(`${SESSIONS_URL}/${encodeURIComponent(sessionId)}/expire`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secretKey}` },
+      // Short: opening the new page follows in the same request, and Netlify cuts it at 10 s.
+      signal: AbortSignal.timeout(3000),
+    });
+    if (res.ok) return true;
+    const data = await res.json().catch(() => null);
+    console.error(`Stripe did not close ${sessionId}: ${res.status} ${data?.error?.message ?? ''}`);
+  } catch (e) {
+    console.error(`Stripe did not close ${sessionId}: ${e.message}`);
+  }
+  return false;
 }
 
 // Stripe's scheme: the header is "t=<unix seconds>,v1=<hex hmac of 't.body'>", with one v1 per live secret.

@@ -1,7 +1,7 @@
 // Buying by card (ADR 0010). Thin: who may buy and at what price is createOrder in orders.js, what a payment grants is
 // handleCallback, and stripe.js talks to Stripe. Coming back to the site grants nothing, only the signed webhook does.
-import { createOrder, orderState, handleCallback, forSale, OrderError } from './orders.js';
-import { createCheckout, stripeGateway } from './stripe.js';
+import { createOrder, orderState, handleCallback, forSale, openPages, closeOrder, OrderError } from './orders.js';
+import { createCheckout, expireCheckout, stripeGateway } from './stripe.js';
 import { grantPackForOrder } from './credits.js';
 import { inTransaction } from './db/tx.js';
 
@@ -35,17 +35,25 @@ export const orderHandler = ({ db, now, siteUrl, env, fetchFn }) =>
     const site = (siteUrl || new URL(req.url).origin).replace(/\/$/, '');
     // The buyer comes back to their own language. The body only picks one of the two paths.
     const account = `${site}${lang === 'en' ? '/en/my-account' : '/moj-racun'}`;
+    const wanted = { accountId, kind: typeof kind === 'string' ? kind : null, packId: typeof packId === 'string' ? packId : null };
     try {
-      const order = await inTransaction(db, (tx) =>
-        createOrder(tx, { accountId, kind, packId: typeof packId === 'string' ? packId : null }, now()));
+      // The buyer left Stripe's page without paying and starts again. Outside the transaction, so no lock waits on Stripe.
+      for (const old of await openPages(db, wanted, now())) {
+        if (!(await expireCheckout({ secretKey: sellers.tockica.secretKey, sessionId: old.provider_session, fetchFn }))) {
+          throw new OrderError(wanted.kind === 'pack' ? 'intro_used' : 'already_ordered');
+        }
+        await closeOrder(db, old.id);
+      }
+      const order = await inTransaction(db, (tx) => createOrder(tx, wanted, now()));
       const description = order.pack_id
         ? (await db.query('select name from packs where id = $1', [order.pack_id])).rows[0].name
         : OFFER_NAME;
       try {
-        const { url } = await createCheckout({
+        const { id, url } = await createCheckout({
           secretKey: sellers[order.seller].secretKey, order, description, fetchFn,
           successUrl: `${account}?narudzba=${order.id}`, cancelUrl: account,
         });
+        await db.query('update orders set provider_session = $2 where id = $1', [order.id, id]);
         return json({ url }, 201);
       } catch (e) {
         // No payment page means nothing can be paid. Left pending, the order would block the next try.

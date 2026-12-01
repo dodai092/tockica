@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { createCheckout, stripeGateway } from '../server/stripe.js';
+import { createCheckout, expireCheckout, stripeGateway } from '../server/stripe.js';
 import { OrderError } from '../server/orders.js';
 
 const SECRET = 'whsec_test';
@@ -89,4 +89,14 @@ test('createCheckout says provider_unavailable when Stripe refuses or cannot be 
   assert.match(logged.join('\n'), /401.*No such key/s);
   assert.match(logged.join('\n'), /fetch failed/);
   assert.doesNotMatch(logged.join('\n'), /sk_test_x/);
+});
+
+test('expireCheckout closes the session, and says no when Stripe refuses or cannot be reached', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const sent = [];
+  const close = (answer) => expireCheckout({ secretKey: 'sk_test_x', sessionId: 'cs_1', fetchFn: async (url, init) => (sent.push([url, init.method, init.headers.authorization]), answer()) });
+  assert.equal(await close(() => Response.json({ status: 'expired' })), true);
+  assert.deepEqual(sent[0], ['https://api.stripe.com/v1/checkout/sessions/cs_1/expire', 'POST', 'Bearer sk_test_x']);
+  assert.equal(await close(() => Response.json({ error: { message: 'not open' } }, { status: 400 })), false);
+  assert.equal(await close(() => { throw new Error('offline'); }), false);
 });

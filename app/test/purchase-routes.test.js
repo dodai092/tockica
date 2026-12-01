@@ -25,7 +25,7 @@ after(() => db.close());
 
 beforeEach(async () => {
   clock = new Date(T0);
-  stripe = { sent: [], down: false };
+  stripe = { sent: [], closed: [], down: false, keepsOpen: false };
   await db.exec(`
     delete from passes; truncate payment_events; delete from payments; delete from orders; delete from sessions;
     delete from staff_sessions; delete from staff; delete from lots; delete from accounts; delete from packs;
@@ -40,6 +40,13 @@ beforeEach(async () => {
 });
 
 const fetchFn = async (url, init) => {
+  const closing = /\/checkout\/sessions\/(.+)\/expire$/.exec(url);
+  if (closing) {
+    // Stripe closes only a page that is still open. A paid one is refused.
+    if (stripe.keepsOpen) return Response.json({ error: { message: 'not open' } }, { status: 400 });
+    stripe.closed.push(closing[1]);
+    return Response.json({ id: closing[1], status: 'expired' });
+  }
   stripe.sent.push({ url, form: Object.fromEntries(new URLSearchParams(String(init.body))) });
   if (stripe.down) return Response.json({ error: { message: 'down' } }, { status: 500 });
   return Response.json({ id: `cs_${stripe.sent.length}`, url: `https://checkout.stripe.test/cs_${stripe.sent.length}` });
@@ -202,16 +209,71 @@ test('when Stripe fails the order is closed, so the buyer can try again at once'
 test('each intro pack can be bought once, and both are separate', async () => {
   const ana = await rider();
   assert.equal((await ana.buy({ kind: 'pack', packId: 'intro-1' })).status, 201);
-  assert.deepEqual(await codeOf(await ana.buy({ kind: 'pack', packId: 'intro-1' })), [409, 'intro_used']);
   assert.equal((await webhook((await orders())[0])).status, 200);
   assert.deepEqual(await codeOf(await ana.buy({ kind: 'pack', packId: 'intro-1' })), [409, 'intro_used']);
   assert.equal((await ana.buy({ kind: 'pack', packId: 'intro-3' })).status, 201);
+});
+
+// Leaving Stripe's page without paying must not lock the buyer out. The old page is closed first, so only one can be paid.
+for (const [what, body] of [['the offer', { kind: 'waitlist_offer' }], ['an intro pack', { kind: 'pack', packId: 'intro-1' }]]) {
+  test(`${what}: buying again closes the old Stripe page and opens a new one`, async () => {
+    const ana = await rider();
+    assert.equal((await ana.buy(body)).status, 201);
+    const again = await ana.buy(body);
+    assert.deepEqual([again.status, await again.json()], [201, { url: 'https://checkout.stripe.test/cs_2' }]);
+    assert.deepEqual(stripe.closed, ['cs_1']);
+    assert.deepEqual((await orders()).map((o) => o.status).sort(), ['failed', 'pending']);
+  });
+}
+
+for (const [what, body, why] of [
+  ['the offer', { kind: 'waitlist_offer' }, 'already_ordered'],
+  ['an intro pack', { kind: 'pack', packId: 'intro-1' }, 'intro_used'],
+]) {
+  test(`${what}: when Stripe will not close the old page, there is no second order`, async (t) => {
+    t.mock.method(console, 'error', () => {});
+    const ana = await rider();
+    await ana.buy(body);
+    stripe.keepsOpen = true;
+    assert.deepEqual(await codeOf(await ana.buy(body)), [409, why]);
+    assert.deepEqual([(await orders()).map((o) => o.status), stripe.sent.length], [['pending'], 1]);
+  });
+}
+
+test("the Stripe page outlives the order by a minute, and in that minute it is closed too", async (t) => {
+  t.mock.method(console, 'error', () => {});
+  await (await rider()).buy({ kind: 'pack', packId: 'intro-1' });
+  clock = new Date('2026-12-22T10:30:30Z');
+  stripe.keepsOpen = true;
+  assert.deepEqual(await codeOf(await (await rider()).buy({ kind: 'pack', packId: 'intro-1' })), [409, 'intro_used']);
+  stripe.keepsOpen = false;
+  assert.equal((await (await rider()).buy({ kind: 'pack', packId: 'intro-1' })).status, 201);
+  assert.deepEqual(stripe.closed, ['cs_1']);
+});
+
+test("only this account's page for the same thing is closed", async () => {
+  await db.exec("insert into accounts (id, name, email, waitlist_joined_at) values ('acc_2', 'B', 'b@example.test', '2026-12-01T10:00:00Z')");
+  const ana = await rider();
+  await ana.buy({ kind: 'pack', packId: 'intro-1' });
+  await (await rider('acc_2')).buy({ kind: 'pack', packId: 'intro-1' });
+  await ana.buy({ kind: 'pack', packId: 'intro-3' });
+  await ana.buy({ kind: 'waitlist_offer' });
+  await ana.buy({ kind: 'pack', packId: 'regular-5' });
+  await ana.buy({ kind: 'pack', packId: 'regular-5' });
+  assert.deepEqual([stripe.closed, stripe.sent.length], [[], 6]);
+});
+
+test('an intro pack left unpaid on Stripe stays on the list, so it can be bought again', async () => {
+  const ana = await rider();
+  await ana.buy({ kind: 'pack', packId: 'intro-1' });
+  assert.deepEqual((await forSale(ana)).packs.map((p) => p.id), ['intro-1', 'intro-3', 'regular-5']);
 });
 
 test('an unpaid intro order stops counting once its time is up', async () => {
   await (await rider()).buy({ kind: 'pack', packId: 'intro-1' });
   clock = new Date('2026-12-22T10:31:00Z');
   assert.equal((await (await rider()).buy({ kind: 'pack', packId: 'intro-1' })).status, 201);
+  assert.deepEqual(stripe.closed, [], 'the old page is gone by itself');
   assert.deepEqual((await orders()).map((o) => o.status), ['expired', 'pending']);
 });
 

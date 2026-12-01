@@ -10,6 +10,8 @@ import { OFFER } from './offer.js';
 import { inTransaction } from './db/tx.js';
 
 const ORDER_MINUTES = 30;
+/** Stripe's page stays payable this long after the order's own end (see createCheckout). */
+export const PAGE_AFTER_ORDER_SECONDS = 60;
 
 export class OrderError extends Error {
   constructor(code, details) {
@@ -24,15 +26,18 @@ const studioDay = (when) => studioTime.localDate(new Date(when).toISOString());
 
 // The Intro pack rule (CONTEXT.md): each one once per account, and none after a regular pack was bought. A lot counts
 // as well as an order, so a pack granted without a card order is seen too.
-async function introUsed(db, accountId, packId) {
+// For the list of what can be bought, an unpaid order with a payment page does not count: buying again closes that page.
+async function introUsed(db, accountId, packId, { listing = false } = {}) {
   const { rows } = await db.query(
     `select 1 from orders o join packs p on p.id = o.pack_id
-      where o.account_id = $1 and ((o.pack_id = $2 and o.status in ('pending', 'paid')) or (not p.intro and o.status = 'paid'))
+      where o.account_id = $1
+        and ((o.pack_id = $2 and (o.status = 'paid' or (o.status = 'pending' and not ($3 and o.provider_session is not null))))
+             or (not p.intro and o.status = 'paid'))
      union all
      select 1 from lots l join packs p on p.id = l.pack_id
       where l.account_id = $1 and l.origin = 'purchase' and (l.pack_id = $2 or not p.intro)
      limit 1`,
-    [accountId, packId]
+    [accountId, packId, listing]
   );
   return rows.length > 0;
 }
@@ -60,13 +65,33 @@ export async function forSale(db, accountId, now = new Date()) {
   const open = !(await offerRefusal(db, account, studioDay(now)));
   const packs = (await db.query('select id, valid_days, intro from packs where active order by id')).rows;
   const buyable = [];
-  for (const p of packs) if (!p.intro || !(await introUsed(db, accountId, p.id))) buyable.push({ id: p.id, validDays: p.valid_days });
+  for (const p of packs) if (!p.intro || !(await introUsed(db, accountId, p.id, { listing: true }))) buyable.push({ id: p.id, validDays: p.valid_days });
   return {
     offer: open
       ? { priceCents: OFFER.priceCents, validFrom: OFFER.validFrom, validTo: studioTime.addDays(OFFER.validFrom, OFFER.days - 1), saleTo: OFFER.saleTo }
       : null,
     packs: buyable,
   };
+}
+
+/**
+ * This account's payment pages for the offer or an intro pack that can still be paid. Left open, they would block buying
+ * it again. A regular pack blocks nothing, so its pages are left alone.
+ */
+export async function openPages(db, { accountId, kind, packId }, now = new Date()) {
+  const { rows } = await db.query(
+    `select o.id, o.provider_session from orders o left join packs p on p.id = o.pack_id
+      where o.account_id = $1 and o.product_kind = $2 and o.pack_id is not distinct from $3
+        and (o.product_kind = 'waitlist_offer' or p.intro)
+        and o.status in ('pending', 'expired') and o.provider_session is not null and o.expires_at > $4`,
+    [accountId, kind, kind === 'pack' ? packId : null, new Date(now.getTime() - PAGE_AFTER_ORDER_SECONDS * 1000).toISOString()]
+  );
+  return rows;
+}
+
+/** The order's page can no longer be paid. */
+export async function closeOrder(db, orderId) {
+  await db.query(`update orders set status = 'failed' where id = $1 and status in ('pending', 'expired')`, [orderId]);
 }
 
 /** The caller wraps this in a transaction, so two orders from one account, and the offer's cap, take turns. */
