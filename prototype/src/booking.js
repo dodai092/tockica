@@ -1,7 +1,7 @@
 import { newId } from './model.js';
 import { studioTime } from './time.js';
 import { isBookable, descriptorLine } from './schedule.js';
-import { spendCredit, returnCredit, creditsEnabled } from './ledger.js';
+import { spendCredit, returnCredit, creditsEnabled, passCovers } from './ledger.js';
 import { send } from './outbox.js';
 import { confirmationMail, cancellationMail } from './mails.js';
 import { needsWaiver, WaiverRequiredError } from './waiver.js';
@@ -88,7 +88,7 @@ export function bookBike(store, { classId, bikeNo, accountId, guestName = null, 
   if (takenBikes(store, classId).includes(bikeNo)) throw new BikeTakenError(bikeNo);
 
   // Spend last: a rejected booking must never cost a credit.
-  const lot = creditsEnabled(store) ? spendCredit(store, accountId, now) : null;
+  const lot = creditsEnabled(store) && !passCovers(store, accountId, session.startsAt) ? spendCredit(store, accountId, now) : null;
   const booking = {
     id: newId('bk'),
     classId,

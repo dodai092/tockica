@@ -427,3 +427,54 @@ test('a checked-in or no-show place still holds its bike: no second bike, and a 
     assert.throws(() => joinWaitlist(store, { classId, accountId: 'acc_test1', now: NOW }), AlreadyBookedError, status);
   }
 });
+
+// The Waitlist offer pass: unlimited spin classes on the days it covers.
+const JAN = new Date('2027-01-06T12:00:00Z');
+function passSetup(startsAtLocal = '2027-01-10T18:00', { credits = 0 } = {}) {
+  const store = createStore(JAN);
+  const startsAt = studioTime.toUtc(startsAtLocal);
+  store.classes.push({ id: 'cls_p', name: 'Riders', instructorId: 'ins_1', startsAt, releaseOpensAt: JAN.toISOString(), bikeCount: 20, cancelled: false });
+  store.passes = [{ id: 'pass_1', accountId: 'acc_test1', validFrom: '2027-01-07', validTo: '2027-02-05' }];
+  if (credits) store.lots.push({ id: 'lot_p', accountId: 'acc_test1', packId: 'pk_5', expiresAt: '2027-03-01T00:00:00.000Z', remaining: credits, origin: 'purchase' });
+  const book = (accountId = 'acc_test1') => bookBike(store, { classId: 'cls_p', bikeNo: 3, accountId, now: JAN });
+  return { store, book };
+}
+
+test('a pass holder books inside the pass without spending a credit', () => {
+  const { store, book } = passSetup('2027-01-10T18:00', { credits: 1 });
+  assert.equal(book().creditLotId, null);
+  assert.equal(store.lots[0].remaining, 1);
+  assert.equal(store.spentLog.length, 0);
+});
+
+test('a pass holder books outside the pass with a credit', () => {
+  const { store, book } = passSetup('2027-02-06T18:00', { credits: 1 });
+  assert.equal(book().creditLotId, 'lot_p');
+  assert.equal(store.lots[0].remaining, 0);
+});
+
+test('a pass holder with no credit gets no bike before or after the pass', () => {
+  for (const at of ['2027-01-06T18:00', '2027-02-06T18:00']) {
+    const { store, book } = passSetup(at);
+    assert.throws(book, NoCreditError, at);
+    assert.equal(store.bookings.length, 0);
+  }
+});
+
+test('the pass day is the studio day', () => {
+  assert.equal(passSetup('2027-02-05T23:30').book().creditLotId, null);
+  assert.throws(passSetup('2027-02-06T00:30').book, NoCreditError);
+  assert.equal(passSetup('2027-01-07T00:30').book().creditLotId, null); // 6 January in UTC
+});
+
+test('someone else\'s pass books nothing', () => {
+  assert.throws(() => passSetup().book('acc_test2'), NoCreditError);
+});
+
+test('cancelling a pass booking returns no credit, in time or late', () => {
+  for (const at of [JAN, new Date(studioTime.toUtc('2027-01-10T16:00'))]) {
+    const { store, book } = passSetup();
+    cancelBooking(store, book().id, at);
+    assert.equal(store.lots.length, 0);
+  }
+});

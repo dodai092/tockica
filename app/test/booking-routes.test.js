@@ -26,7 +26,7 @@ beforeEach(async () => {
   await db.exec(`
     delete from outbox; delete from sessions; delete from staff_sessions; delete from staff; delete from waitlist;
     update bookings set credit_lot_id = null; delete from bookings; delete from spent_log; delete from lots;
-    delete from classes; delete from instructors; delete from accounts;
+    delete from classes; delete from instructors; delete from passes; delete from accounts;
     update settings set credits_enabled = false, booking_opens_on = '2027-01-04';
     insert into instructors (id, first_name, full_name, slug) values ('ins_1', 'Mirna', 'Mirna Zebec', 'mirna');
     insert into accounts (id, name, email) values ('acc_1', 'Ana Anic', 'ana@example.test'), ('acc_2', 'Bruno Bar', 'bruno@example.test'), ('acc_3', 'Cvita Cat', 'cvita@example.test');
@@ -126,6 +126,15 @@ test('every refusal of a booking has its own code and writes nothing', async () 
   assert.equal(await count('bookings'), 0);
   assert.equal(await count('outbox'), 0);
   assert.equal(await count('spent_log'), 0);
+});
+
+test('with credits on, a paid pass books the classes it covers, and no pass means no bike', async () => {
+  await db.exec(`update settings set credits_enabled = true;
+    insert into passes (id, account_id, valid_from, valid_to, price_cents, paid_on) values ('pass_1', 'acc_1', '2027-01-07', '2027-02-05', 9900, '2026-12-20')`);
+  assert.deepEqual(await codeOf(await (await rider('acc_2')).book({ classId: 'cls_1', bikeNo: 4 })), [409, 'no_credit']);
+  const res = await (await rider('acc_1')).book({ classId: 'cls_1', bikeNo: 3 });
+  assert.equal(res.status, 201);
+  assert.equal((await bookingRow((await res.json()).id)).credit_lot_id, null);
 });
 
 test('a broken or hostile body is 400, never a 500, and writes nothing', async () => {

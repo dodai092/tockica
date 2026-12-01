@@ -34,6 +34,12 @@ export function grantPack(store, accountId, packId, now) {
   return granted;
 }
 
+// A paid pass (the Waitlist offer) covers every class on its studio days, so such a booking spends nothing.
+export function passCovers(store, accountId, startsAt) {
+  const day = studioTime.localDate(startsAt);
+  return (store.passes ?? []).some((p) => p.accountId === accountId && p.validFrom <= day && day <= p.validTo);
+}
+
 export function spendCredit(store, accountId, now) {
   const lot = store.lots
     .filter((l) => l.accountId === accountId && isUsable(l, now))
