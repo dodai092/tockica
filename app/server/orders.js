@@ -37,6 +37,38 @@ async function introUsed(db, accountId, packId) {
   return rows.length > 0;
 }
 
+/** Why this account cannot buy the offer today, or null when it can. */
+async function offerRefusal(db, account, today) {
+  if (!account.waitlist_joined_at || studioDay(account.waitlist_joined_at) > OFFER.joinDeadline) return 'not_eligible';
+  if (today > OFFER.saleTo) return 'sale_closed';
+  // The owner may have granted it by hand, for a bank transfer.
+  if ((await db.query(`select 1 from passes where account_id = $1 and kind = 'waitlist_offer'`, [account.id])).rows.length) return 'already_has_pass';
+  const s = (
+    await db.query(
+      `select max_passes,
+              (select count(*)::int from passes where kind = 'waitlist_offer')
+              + (select count(*)::int from orders where product_kind = 'waitlist_offer' and status = 'pending') as taken
+       from settings`
+    )
+  ).rows[0];
+  return s.max_passes !== null && s.taken >= s.max_passes ? 'sold_out' : null;
+}
+
+/** What this account can buy now. The same rules createOrder refuses by, so a button is not offered to be refused. */
+export async function forSale(db, accountId, now = new Date()) {
+  const account = (await db.query('select id, waitlist_joined_at from accounts where id = $1', [accountId])).rows[0];
+  const open = !(await offerRefusal(db, account, studioDay(now)));
+  const packs = (await db.query('select id, valid_days, intro from packs where active order by id')).rows;
+  const buyable = [];
+  for (const p of packs) if (!p.intro || !(await introUsed(db, accountId, p.id))) buyable.push({ id: p.id, validDays: p.valid_days });
+  return {
+    offer: open
+      ? { priceCents: OFFER.priceCents, validFrom: OFFER.validFrom, validTo: studioTime.addDays(OFFER.validFrom, OFFER.days - 1), saleTo: OFFER.saleTo }
+      : null,
+    packs: buyable,
+  };
+}
+
 /** The caller wraps this in a transaction, so two orders from one account, and the offer's cap, take turns. */
 export async function createOrder(db, { accountId, kind, packId }, now = new Date()) {
   const today = studioDay(now);
@@ -47,22 +79,9 @@ export async function createOrder(db, { accountId, kind, packId }, now = new Dat
   let amount;
   let pack = null;
   if (kind === 'waitlist_offer') {
-    if (!account.waitlist_joined_at || studioDay(account.waitlist_joined_at) > OFFER.joinDeadline) throw new OrderError('not_eligible');
-    if (today > OFFER.saleTo) throw new OrderError('sale_closed');
-    // The owner may have granted it by hand, for a bank transfer.
-    if ((await db.query(`select 1 from passes where account_id = $1 and kind = 'waitlist_offer'`, [accountId])).rows.length) {
-      throw new OrderError('already_has_pass');
-    }
     await db.query('select 1 from settings for update');
-    const s = (
-      await db.query(
-        `select max_passes,
-                (select count(*)::int from passes where kind = 'waitlist_offer')
-                + (select count(*)::int from orders where product_kind = 'waitlist_offer' and status = 'pending') as taken
-         from settings`
-      )
-    ).rows[0];
-    if (s.max_passes !== null && s.taken >= s.max_passes) throw new OrderError('sold_out');
+    const no = await offerRefusal(db, account, today);
+    if (no) throw new OrderError(no);
     amount = OFFER.priceCents;
   } else if (kind === 'pack') {
     pack = (await db.query('select id, price_cents, intro from packs where id = $1 and active', [packId])).rows[0];

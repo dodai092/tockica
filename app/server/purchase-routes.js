@@ -1,6 +1,6 @@
 // Buying by card (ADR 0010). Thin: who may buy and at what price is createOrder in orders.js, what a payment grants is
 // handleCallback, and stripe.js talks to Stripe. Coming back to the site grants nothing, only the signed webhook does.
-import { createOrder, orderState, handleCallback, OrderError } from './orders.js';
+import { createOrder, orderState, handleCallback, forSale, OrderError } from './orders.js';
 import { createCheckout, stripeGateway } from './stripe.js';
 import { grantPackForOrder } from './credits.js';
 import { inTransaction } from './db/tx.js';
@@ -21,13 +21,20 @@ export const sellerConfig = (env) => ({
 // Both keys or nothing: selling without the webhook secret would take money that is never granted.
 const ready = (seller) => Boolean(seller.secretKey && seller.webhookSecret);
 
-/** POST { kind: 'pack' | 'waitlist_offer', packId? }. Answers the address of Stripe's payment page. */
+/**
+ * GET answers what the account can buy now. POST { kind: 'pack' | 'waitlist_offer', packId?, lang? } answers the address
+ * of Stripe's payment page. With no Stripe keys both are 503, so the site offers nothing it cannot sell.
+ */
 export const orderHandler = ({ db, now, siteUrl, env, fetchFn }) =>
-  only('POST', async (req, { accountId }) => {
+  async (req, { accountId }) => {
+    if (!['GET', 'POST'].includes(req.method)) return json({ error: 'Use GET or POST' }, 405);
     const sellers = sellerConfig(env);
     if (!ready(sellers.tockica)) return unavailable();
-    const { kind, packId } = await readJson(req);
+    if (req.method === 'GET') return json(await forSale(db, accountId, now()));
+    const { kind, packId, lang } = await readJson(req);
     const site = (siteUrl || new URL(req.url).origin).replace(/\/$/, '');
+    // The buyer comes back to their own language. The body only picks one of the two paths.
+    const account = `${site}${lang === 'en' ? '/en/my-account' : '/moj-racun'}`;
     try {
       const order = await inTransaction(db, (tx) =>
         createOrder(tx, { accountId, kind, packId: typeof packId === 'string' ? packId : null }, now()));
@@ -37,7 +44,7 @@ export const orderHandler = ({ db, now, siteUrl, env, fetchFn }) =>
       try {
         const { url } = await createCheckout({
           secretKey: sellers[order.seller].secretKey, order, description, fetchFn,
-          successUrl: `${site}/moj-racun?narudzba=${order.id}`, cancelUrl: `${site}/moj-racun`,
+          successUrl: `${account}?narudzba=${order.id}`, cancelUrl: account,
         });
         return json({ url }, 201);
       } catch (e) {
@@ -49,7 +56,7 @@ export const orderHandler = ({ db, now, siteUrl, env, fetchFn }) =>
       if (e instanceof OrderError) return json({ error: 'That cannot be bought', code: e.code }, 409);
       throw e;
     }
-  });
+  };
 
 /** GET ?id=. The state of the rider's own order, for the page they come back to. */
 export const orderStatusHandler = ({ db }) =>

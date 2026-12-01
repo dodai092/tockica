@@ -51,6 +51,7 @@ const rider = async (accountId = 'acc_1') => {
   const cookie = (await createSession(db, accountId, clock)).cookie.split(';')[0];
   return {
     buy: (body, env) => request('/api/orders', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { cookie } }, env),
+    shop: (env) => request('/api/orders', { headers: { cookie } }, env),
     status: (id) => request(`/api/orders/status?id=${id}`, { headers: { cookie } }),
     me: async () => (await request('/api/me', { headers: { cookie } })).json(),
   };
@@ -86,14 +87,15 @@ test('the offer is named for the buyer on the payment page', async () => {
   assert.deepEqual([form['line_items[0][price_data][product_data][name]'], form['line_items[0][price_data][unit_amount]']], ['Waitlist ponuda', '9900']);
 });
 
-test('a staff session and a visitor cannot order, and only POST orders', async () => {
+test('a staff session and a visitor cannot order, and only GET and POST are taken', async () => {
   await db.exec("insert into staff (id, supabase_user_id, name, email, role) values ('st_1', 'sb_1', 'Dunia', 'owner@studio.test', 'owner')");
   const staff = (await createStaffSession(db, 'st_1', clock)).cookie.split(';')[0];
   const body = JSON.stringify({ kind: 'pack', packId: 'regular-5' });
   assert.equal((await request('/api/orders', { method: 'POST', body, headers: { cookie: staff } })).status, 401);
   assert.equal((await request('/api/orders', { method: 'POST', body })).status, 401);
   const cookie = (await createSession(db, 'acc_1', clock)).cookie.split(';')[0];
-  assert.equal((await request('/api/orders', { headers: { cookie } })).status, 405);
+  assert.equal((await request('/api/orders', { method: 'PUT', body, headers: { cookie } })).status, 405);
+  assert.equal((await request('/api/orders')).status, 401);
   assert.deepEqual([await count('orders'), stripe.sent.length], [0, 0]);
 });
 
@@ -221,6 +223,60 @@ test('/api/me shows a pass bought for 7 January already in December, and not an 
   await db.exec("update passes set paid_on = '2026-12-20'; update settings set credits_enabled = true");
   const me = await ana.me();
   assert.deepEqual([me.pass, me.credits], [{ validFrom: '2027-01-07', validTo: '2027-02-05' }, 0]);
+});
+
+const OFFER_NOW = { priceCents: 9900, validFrom: '2027-01-07', validTo: '2027-02-05', saleTo: '2026-12-31' };
+const forSale = async (who) => (await (await who.shop()).json());
+
+test('an account sees what it can buy: the offer and the active packs with how long they last', async () => {
+  await db.exec(`insert into packs (id, name, price_cents, classes, valid_days, active) values ('old', 'Old', 100, 1, 30, false)`);
+  assert.deepEqual(await forSale(await rider()), {
+    offer: OFFER_NOW,
+    packs: [{ id: 'intro-1', validDays: 30 }, { id: 'intro-3', validDays: 30 }, { id: 'regular-5', validDays: 45 }],
+  });
+});
+
+test('the offer is shown only to an account that can buy it today', async () => {
+  const offer = async () => (await forSale(await rider())).offer;
+  await db.exec("update accounts set waitlist_joined_at = null");
+  assert.equal(await offer(), null, 'never joined the waitlist');
+  await db.exec("update accounts set waitlist_joined_at = '2027-01-02T10:00:00Z'");
+  assert.equal(await offer(), null, 'joined too late');
+  await db.exec("update accounts set waitlist_joined_at = '2026-12-01T10:00:00Z'");
+  clock = new Date('2026-12-31T22:30:00Z');
+  assert.deepEqual(await offer(), OFFER_NOW, '23:30 on 31 December in Zagreb');
+  clock = new Date('2026-12-31T23:30:00Z');
+  assert.equal(await offer(), null, 'after the sale');
+  clock = new Date(T0);
+  await db.exec(`update settings set max_passes = 1;
+    insert into accounts (id, name, email) values ('acc_2', 'B', 'b@example.test');
+    insert into passes (id, account_id, valid_from, valid_to, price_cents, paid_on) values ('ps_2', 'acc_2', '2027-01-07', '2027-02-05', 9900, '2026-12-21')`);
+  assert.equal(await offer(), null, 'sold out');
+  await db.exec('update settings set max_passes = null');
+  await db.exec('update passes set account_id = \'acc_1\'');
+  assert.equal(await offer(), null, 'already has it');
+});
+
+test('intro packs leave the list once used, all of them after a regular pack', async () => {
+  const ids = async () => (await forSale(await rider())).packs.map((p) => p.id);
+  await db.exec("insert into lots (id, account_id, pack_id, expires_at, remaining, origin) values ('lot_1', 'acc_1', 'intro-1', '2027-03-01T00:00:00Z', 1, 'purchase')");
+  assert.deepEqual(await ids(), ['intro-3', 'regular-5']);
+  await db.exec("update lots set pack_id = 'regular-5'");
+  assert.deepEqual(await ids(), ['regular-5']);
+});
+
+test('with no Stripe keys there is nothing to buy', async () => {
+  assert.equal((await (await rider()).shop({})).status, 503);
+});
+
+test('an English buyer comes back to the English page, and no other address can be asked for', async () => {
+  const ana = await rider();
+  await ana.buy({ kind: 'pack', packId: 'regular-5', lang: 'en' });
+  await ana.buy({ kind: 'pack', packId: 'regular-5', lang: 'https://elsewhere.test' });
+  assert.deepEqual(stripe.sent.map((s) => [s.form.success_url.replace(/=or_.*/, '='), s.form.cancel_url]), [
+    [`${SITE}/en/my-account?narudzba=`, `${SITE}/en/my-account`],
+    [`${SITE}/moj-racun?narudzba=`, `${SITE}/moj-racun`],
+  ]);
 });
 
 test('orders are expired every 15 minutes, and without a database nothing happens', async () => {
