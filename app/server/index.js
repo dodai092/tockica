@@ -12,6 +12,7 @@ import { staffAccessHandler, staffAccessEditHandler, staffAccessLinkHandler } fr
 import { bookingsHandler, cancelHandler, waitlistJoinHandler, waitlistLeaveHandler } from './booking-routes.js';
 import { checkinListHandler, rosterHandler, statusHandler, trainerClassesHandler, trainerRosterHandler } from './checkin-routes.js';
 import { creditLookupHandler, creditAddHandler, passGrantHandler, creditLogHandler } from './credit-admin-routes.js';
+import { orderHandler, orderStatusHandler, stripeWebhookHandler } from './purchase-routes.js';
 import { handleHealth } from './health.js';
 import { scheduleHandler } from './public.js';
 import { signupLinkHandler, signupHandler, passwordLinkHandler, passwordResetHandler, loginHandler, logoutHandler, meHandler } from './auth-routes.js';
@@ -19,7 +20,7 @@ import { signupLinkHandler, signupHandler, passwordLinkHandler, passwordResetHan
 const envAuth = (env) => (env.SUPABASE_URL && env.SUPABASE_ANON_KEY ? createSupabaseAuth({ url: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY }) : null);
 
 // siteUrl: where the mailed staff link comes back to. Netlify sets URL to the site's main address.
-export function createRoute({ pool = getPool, auth = envAuth(process.env), now, siteUrl = process.env.URL } = {}) {
+export function createRoute({ pool = getPool, auth = envAuth(process.env), now, siteUrl = process.env.URL, env = process.env, fetchFn = fetch } = {}) {
   const clock = now ?? (() => new Date());
   const getSession = async (req, route) => {
     const db = route.area === 'open' ? null : pool(process.env);
@@ -33,7 +34,7 @@ export function createRoute({ pool = getPool, auth = envAuth(process.env), now, 
   const use = (build, { needsAuth = false } = {}) => (req, session) => {
     const db = pool(process.env);
     if (!db || (needsAuth && !auth)) return unavailable();
-    return build({ db, auth, now: clock, siteUrl })(req, session);
+    return build({ db, auth, now: clock, siteUrl, env, fetchFn })(req, session);
   };
 
   r.open('/api/health', (req) => handleHealth(req, process.env, pool));
@@ -66,6 +67,9 @@ export function createRoute({ pool = getPool, auth = envAuth(process.env), now, 
   r.customer('/api/bookings/cancel', use(cancelHandler));
   r.customer('/api/waitlist', use(waitlistJoinHandler));
   r.customer('/api/waitlist/leave', use(waitlistLeaveHandler));
+  r.customer('/api/orders', use(orderHandler));
+  r.customer('/api/orders/status', use(orderStatusHandler));
+  r.open('/api/stripe/webhook', use(stripeWebhookHandler));
   return (req) => r.handle(req);
 }
 

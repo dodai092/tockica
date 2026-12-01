@@ -176,9 +176,21 @@ async function creditsOf(db, accountId, now) {
   return balance({ lots: lots.map((l) => ({ accountId: l.account_id, expiresAt: new Date(l.expires_at).toISOString(), remaining: l.remaining })) }, accountId, now);
 }
 
+// A paid pass whatever today's date, so an offer bought in December is seen before it starts.
+async function paidPass(db, accountId) {
+  const p = (await db.query(
+    `select to_char(valid_from, 'YYYY-MM-DD') as valid_from, to_char(valid_to, 'YYYY-MM-DD') as valid_to
+       from passes where account_id = $1 and paid_on is not null order by valid_to desc limit 1`, [accountId])).rows[0];
+  return p ? { validFrom: p.valid_from, validTo: p.valid_to } : null;
+}
+
 export function meHandler({ db, now }) {
   return async (_req, session) => {
     const a = (await db.query('select first_name, last_name, email from accounts where id = $1', [session.accountId])).rows[0];
-    return json({ firstName: a.first_name, lastName: a.last_name, email: a.email, credits: await creditsOf(db, session.accountId, now()) });
+    return json({
+      firstName: a.first_name, lastName: a.last_name, email: a.email,
+      credits: await creditsOf(db, session.accountId, now()),
+      pass: await paidPass(db, session.accountId),
+    });
   };
 }

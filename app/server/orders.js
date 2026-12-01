@@ -12,25 +12,47 @@ import { inTransaction } from './db/tx.js';
 const ORDER_MINUTES = 30;
 
 export class OrderError extends Error {
-  constructor(code) {
+  constructor(code, details) {
     super(code);
     this.code = code;
+    Object.assign(this, details); // orderId and providerRef, when a payment has to be found by hand
   }
 }
 
 const clash = (e, name) => new RegExp(name).test(`${e.constraint ?? ''} ${e.message}`);
 const studioDay = (when) => studioTime.localDate(new Date(when).toISOString());
 
-/** The caller wraps this in a transaction when a cap is set, so the cap check and the insert take turns. */
+// The Intro pack rule (CONTEXT.md): each one once per account, and none after a regular pack was bought. A lot counts
+// as well as an order, so a pack granted without a card order is seen too.
+async function introUsed(db, accountId, packId) {
+  const { rows } = await db.query(
+    `select 1 from orders o join packs p on p.id = o.pack_id
+      where o.account_id = $1 and ((o.pack_id = $2 and o.status in ('pending', 'paid')) or (not p.intro and o.status = 'paid'))
+     union all
+     select 1 from lots l join packs p on p.id = l.pack_id
+      where l.account_id = $1 and l.origin = 'purchase' and (l.pack_id = $2 or not p.intro)
+     limit 1`,
+    [accountId, packId]
+  );
+  return rows.length > 0;
+}
+
+/** The caller wraps this in a transaction, so two orders from one account, and the offer's cap, take turns. */
 export async function createOrder(db, { accountId, kind, packId }, now = new Date()) {
   const today = studioDay(now);
-  const account = (await db.query('select id, waitlist_joined_at from accounts where id = $1', [accountId])).rows[0];
+  const account = (await db.query('select id, waitlist_joined_at from accounts where id = $1 for update', [accountId])).rows[0];
   if (!account) throw new OrderError('not_eligible');
+  // This account's own unpaid orders past their time, without waiting for the sweep.
+  await db.query(`update orders set status = 'expired' where account_id = $1 and status = 'pending' and expires_at <= $2`, [accountId, now.toISOString()]);
   let amount;
   let pack = null;
   if (kind === 'waitlist_offer') {
     if (!account.waitlist_joined_at || studioDay(account.waitlist_joined_at) > OFFER.joinDeadline) throw new OrderError('not_eligible');
     if (today > OFFER.saleTo) throw new OrderError('sale_closed');
+    // The owner may have granted it by hand, for a bank transfer.
+    if ((await db.query(`select 1 from passes where account_id = $1 and kind = 'waitlist_offer'`, [accountId])).rows.length) {
+      throw new OrderError('already_has_pass');
+    }
     await db.query('select 1 from settings for update');
     const s = (
       await db.query(
@@ -43,8 +65,9 @@ export async function createOrder(db, { accountId, kind, packId }, now = new Dat
     if (s.max_passes !== null && s.taken >= s.max_passes) throw new OrderError('sold_out');
     amount = OFFER.priceCents;
   } else if (kind === 'pack') {
-    pack = (await db.query('select id, price_cents from packs where id = $1 and active', [packId])).rows[0];
+    pack = (await db.query('select id, price_cents, intro from packs where id = $1 and active', [packId])).rows[0];
     if (!pack) throw new OrderError('unknown_pack');
+    if (pack.intro && (await introUsed(db, accountId, pack.id))) throw new OrderError('intro_used');
     amount = pack.price_cents;
   } else {
     throw new OrderError('unknown_pack');
@@ -94,7 +117,8 @@ export async function handleCallback(db, gateway, { body, headers }, now = new D
   return inTransaction(db, async (tx) => {
     const order = (await tx.query('select * from orders where id = $1 for update', [ev.orderId])).rows[0];
     if (!order) throw new OrderError('bad_callback');
-    if (ev.amountCents !== order.amount_cents) throw new OrderError('amount_mismatch');
+    const found = { orderId: order.id, providerRef: ev.providerRef };
+    if (ev.amountCents !== order.amount_cents) throw new OrderError('amount_mismatch', found);
     if ((await tx.query('select 1 from payments where provider_ref = $1', [ev.providerRef])).rows.length) {
       return { duplicate: true, orderId: order.id };
     }
@@ -114,7 +138,7 @@ export async function handleCallback(db, gateway, { body, headers }, now = new D
     try {
       await pay('succeeded');
     } catch (e) {
-      if (clash(e, 'payments_one_success_per_order')) throw new OrderError('double_payment');
+      if (clash(e, 'payments_one_success_per_order')) throw new OrderError('double_payment', found);
       throw e;
     }
     await tx.query(`update orders set status = 'paid' where id = $1`, [order.id]);
@@ -134,7 +158,7 @@ export async function handleCallback(db, gateway, { body, headers }, now = new D
           ]
         );
       } catch (e) {
-        if (clash(e, 'passes_one_offer_per_account')) throw new OrderError('double_payment');
+        if (clash(e, 'passes_one_offer_per_account')) throw new OrderError('double_payment', found);
         throw e;
       }
     } else if (grants.pack) {

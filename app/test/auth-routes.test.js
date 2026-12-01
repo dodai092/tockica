@@ -196,7 +196,7 @@ test('/api/me needs the cookie, answers the signed-in account and slides the coo
   clock = new Date('2027-01-20T10:00:00Z');
   const res = await get(route, '/api/me', cookie);
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { firstName: 'Ana', lastName: 'Horvat', email: 'ana@example.com' });
+  assert.deepEqual(await res.json(), { firstName: 'Ana', lastName: 'Horvat', email: 'ana@example.com', pass: null });
   assert.match(res.headers.get('set-cookie'), /Max-Age=2592000/);
 });
 
