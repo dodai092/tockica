@@ -10,9 +10,11 @@ const read = (name) => readFile(new URL(`../web/${name}`, import.meta.url), 'utf
 const home = await read('osoblje.html');
 const trainer = await read('moji-treninzi.html');
 const access = await read('pristup-osoblja.html');
+const credits = await read('osoblje-krediti.html');
+const reception = await read('osoblje-prijava.html');
 const paths = (html) => [...new Set([...html.matchAll(/['"`](\/api\/[^'"`?]*)/g)].map((m) => m[1]))].sort();
 
-for (const [name, html] of [['osoblje.html', home], ['moji-treninzi.html', trainer], ['pristup-osoblja.html', access]]) {
+for (const [name, html] of [['osoblje.html', home], ['moji-treninzi.html', trainer], ['pristup-osoblja.html', access], ['osoblje-krediti.html', credits]]) {
   test(`${name} exists, is Croatian, dark only, kept out of search, with the site tokens and no red or em dash`, () => {
     assert.ok(html.length > 0, `web/${name} exists`);
     assert.match(html, /<html lang="hr">/);
@@ -71,6 +73,40 @@ test('the staff access page is keyboard and screen reader ready, and switching o
   for (const id of ['addName', 'addEmail', 'addRole', 'addProfile']) assert.match(access, new RegExp(`<label for="${id}"`));
 });
 
+test('the credit screen uses only the colour tokens of the reception page', () => {
+  const tokens = new Map([...reception.matchAll(/(--[a-z-]+):(#[0-9a-f]+)/g)].map((m) => [m[1], m[2]]));
+  const used = [...credits.matchAll(/(--[a-z-]+):(#[0-9a-f]+)/g)].map((m) => [m[1], m[2]]);
+  assert.ok(used.length > 5);
+  for (const [name, value] of used) assert.equal(value, tokens.get(name), name);
+  // No colour written outside the tokens, apart from see-through white and the button's hover.
+  const rules = credits.replace(/:root\{[^}]*\}/, '').match(/<style>[\s\S]*<\/style>/)[0].replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(rules, /#[0-9a-f]{3,8}\b|hsl|rgb\((?!255 255 255)/i);
+});
+
+test('the credit screen talks only to the credit routes and sign out, and says dolazak, never trening', () => {
+  assert.deepEqual(paths(credits), ['/api/osoblje/krediti', '/api/osoblje/krediti/dodaj', '/api/osoblje/krediti/propusnica', '/api/osoblje/krediti/zapisnik', '/api/osoblje/odjava']);
+  assert.match(credits, /dolazak/);
+  assert.doesNotMatch(credits, /trening/i);
+  assert.doesNotMatch(credits, /innerHTML/, 'names, emails and reasons are written as text, never as markup');
+});
+
+test('the credit screen is keyboard and screen reader ready, and every grant is confirmed first', () => {
+  assert.match(credits, /<main/);
+  assert.equal((credits.match(/<h1/g) ?? []).length, 1);
+  assert.doesNotMatch(credits, /tabindex="[1-9]/);
+  assert.doesNotMatch(credits, /<div[^>]*onclick|<span[^>]*onclick/i);
+  assert.match(credits, /:focus-visible/);
+  assert.match(credits, /role="status"/);
+  for (const id of ['findEmail', 'addClasses', 'addUntil', 'addReason', 'passReason']) assert.match(credits, new RegExp(`<label for="${id}"`));
+  assert.match(credits, /Da, dodaj/);
+  assert.match(credits, /Odustani/);
+});
+
+test('only the owner gets the tile that leads to the credit screen', () => {
+  assert.match(home, /\{ roles: \['owner'\], href: '\/osoblje\/krediti', name: 'Dolasci i ponuda'/);
+  assert.equal(home.match(/osoblje\/krediti/g).length, 1);
+});
+
 test('the trainer screen talks only to its list, its roster, sign in and sign out', () => {
   assert.deepEqual(paths(trainer), ['/api/osoblje/ja', '/api/osoblje/moji-treninzi', '/api/osoblje/moji-treninzi/trening', '/api/osoblje/odjava', '/api/staff-login']);
 });
@@ -104,7 +140,7 @@ before(async () => {
 after(() => new Promise((r) => server.close(r)));
 
 test('the dev server serves both pages', async () => {
-  for (const p of ['/osoblje', '/osoblje.html', '/moji-treninzi.html', '/pristup-osoblja.html']) {
+  for (const p of ['/osoblje', '/osoblje.html', '/moji-treninzi.html', '/pristup-osoblja.html', '/osoblje/krediti', '/osoblje-krediti.html']) {
     const status = await new Promise((resolve, reject) => http.get(`${base}${p}`, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject));
     assert.equal(status, 200, p);
   }

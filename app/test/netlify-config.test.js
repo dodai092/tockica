@@ -26,6 +26,13 @@ test('/osoblje, the one staff address, is rewritten to the staff home', () => {
   assert.match(block, /status\s*=\s*200/);
 });
 
+test('/osoblje/krediti is rewritten to the credit screen', () => {
+  const block = rule('/osoblje/krediti');
+  assert.ok(block, 'a rule for /osoblje/krediti');
+  assert.match(block, /to\s*=\s*"\/osoblje-krediti\.html"/);
+  assert.match(block, /status\s*=\s*200/);
+});
+
 test('the site is published from site/dist and the API from the app function', () => {
   assert.match(toml, /publish\s*=\s*"site\/dist"/);
   assert.match(toml, /functions\s*=\s*"app\/server\/functions"/);

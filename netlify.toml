@@ -28,6 +28,12 @@
   to = "/prijava.html"
   status = 200
 
+# The owner's credit screen.
+[[redirects]]
+  from = "/osoblje/krediti"
+  to = "/osoblje-krediti.html"
+  status = 200
+
 # The one staff address: the staff home, which links to the reception and trainer pages by role.
 [[redirects]]
   from = "/osoblje"

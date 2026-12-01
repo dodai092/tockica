@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>Dolasci i ponuda</title>
+<style>
+/* Owner's credit screen (layout A of Tockica/.impeccable/options/owner-credits.html, 2026-12-01): one column with search,
+   the person, two forms and the log. Every grant is confirmed first, no screen takes one back. Same look as the other
+   staff pages: slate page, near-white button with a slate label, no red. Wording is proposed, Dunia approves it. */
+:root{--page:#232a35;--card:#3a4454;--ink:#f7f7f7;--text:#e5e7eb;--muted:#c4c8d0;--line:#8791a3;--btn:#f7f7f7;--btn-text:#232a35;--btn-hover:#e0e0e0;--err:#ffb3ad}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:var(--page);color:var(--text);font:400 16px/1.5 Roboto,system-ui,-apple-system,"Segoe UI",sans-serif}
+h1,h2{font-family:Montserrat,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:0;font-weight:800;line-height:1.2}
+h1{font-size:22px;margin:0 0 12px}
+h2{font-size:17px}
+p{margin:0}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:1px solid rgb(255 255 255/.1)}
+.bar img{height:44px;width:auto;display:block}
+main{max-width:592px;margin:0 auto;padding:20px 16px calc(32px + env(safe-area-inset-bottom))}
+a{color:var(--text)}
+.back{display:inline-block;padding:10px 0;font-size:14px}
+button,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.btn{min-height:48px;padding:12px 16px;font-weight:600;color:var(--btn-text);background:var(--btn);border:1px solid var(--btn);border-radius:12px}
+.btn:hover{background:var(--btn-hover);border-color:var(--btn-hover)}
+.btn.plain{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.plain:hover{background:rgb(255 255 255/.08)}
+.btn:disabled{opacity:.5;cursor:default}
+.msg{min-height:24px;margin:0 0 8px;font-size:14px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.msg.err{color:var(--err)}
+.search{display:flex;gap:8px;align-items:flex-end;margin:0 0 12px}
+.search div{flex:1;min-width:0}
+.box{background:var(--card);border:1px solid rgb(255 255 255/.12);border-radius:12px;padding:16px;margin:0 0 12px}
+.box .btn[type=submit]{width:100%;margin-top:16px}
+.box.sure{border-color:var(--ink)}
+.pair{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.f{margin:12px 0 0;min-width:0}
+label{display:block;font-size:14px;font-weight:500;margin:0 0 4px}
+input{display:block;width:100%;min-height:48px;padding:10px 12px;color:var(--ink);background:var(--page);border:1px solid var(--line);border-radius:12px}
+input::placeholder{color:var(--muted)}
+.note{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.note.alone{margin:0 0 14px}
+.name{font:700 17px Montserrat,system-ui,sans-serif;color:var(--ink);overflow-wrap:anywhere}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0;padding:0}
+.stats li{list-style:none;background:var(--page);border-radius:10px;padding:8px 10px;min-width:0}
+.stats b{display:block;color:var(--ink);font-size:15px}
+.stats span{display:block;font-size:12px;color:var(--muted)}
+.sure p{margin:8px 0 0;overflow-wrap:anywhere}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 0}
+.log{list-style:none;margin:8px 0 0;padding:0}
+.log li{border-top:1px solid rgb(255 255 255/.14);padding:10px 0;overflow-wrap:anywhere}
+.log li:first-child{border-top:0}
+.log b{display:block;color:var(--ink)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="bar">
+  <img src="/prijava-logo.svg" alt="Točkica na i">
+  <button id="logout" type="button" class="btn plain">Odjava</button>
+</div>
+<main>
+<a class="back" href="/osoblje">‹ Osoblje</a>
+<h1>Dolasci i ponuda</h1>
+<p id="msg" class="msg" role="status" tabindex="-1"></p>
+
+<div id="work" hidden>
+<form id="find" class="search" novalidate>
+  <div><label for="findEmail">Email osobe</label>
+  <input id="findEmail" type="email" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+  <button type="submit" class="btn">Traži</button>
+</form>
+
+<div id="found" hidden>
+  <section class="box" aria-labelledby="who">
+    <h2 id="who" class="name" tabindex="-1"></h2>
+    <p id="whoEmail" class="note"></p>
+    <ul id="stats" class="stats"></ul>
+  </section>
+
+  <form id="addForm" class="box" novalidate>
+    <h2>Dodaj dolaske</h2>
+    <div class="pair">
+      <div class="f"><label for="addClasses">Broj dolazaka</label>
+      <input id="addClasses" type="number" inputmode="numeric" min="1" max="50" step="1"></div>
+      <div class="f"><label for="addUntil">Vrijede do</label>
+      <input id="addUntil" type="date"></div>
+    </div>
+    <div class="f"><label for="addReason">Razlog</label>
+    <input id="addReason" maxlength="200" autocomplete="off" placeholder="npr. uplata na račun"></div>
+    <button type="submit" class="btn">Dodaj dolaske</button>
+  </form>
+
+  <form id="passForm" class="box" novalidate>
+    <h2>Waitlist ponuda</h2>
+    <p class="note">Neograničeno od 7.1. do 5.2., 99 €.</p>
+    <div class="f"><label for="passReason">Razlog</label>
+    <input id="passReason" maxlength="200" autocomplete="off" placeholder="npr. uplata 99 € na račun"></div>
+    <button type="submit" class="btn plain">Dodaj Waitlist ponudu</button>
+  </form>
+  <p id="passNote" class="note alone" hidden></p>
+
+  <section id="sure" class="box sure" aria-labelledby="sureTitle" hidden>
+    <h2 id="sureTitle" tabindex="-1"></h2>
+    <p id="sureWhat"></p>
+    <p id="sureWhy"></p>
+    <div class="acts">
+      <button id="sureNo" type="button" class="btn plain">Odustani</button>
+      <button id="sureYes" type="button" class="btn">Da, dodaj</button>
+    </div>
+  </section>
+</div>
+
+<section class="box" aria-labelledby="logTitle">
+  <h2 id="logTitle">Zapisnik</h2>
+  <p id="logNote" class="note"></p>
+  <ul id="log" class="log"></ul>
+</section>
+</div>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const LATER = 'Trenutno nije dostupno, pokušaj kasnije.';
+  // After a lost or broken answer the grant may or may not have been saved. Adding again could give it twice.
+  const UNSURE = 'Nismo dobili potvrdu. Pogledaj zapisnik prije nego dodaš ponovno.';
+  const PROBLEM = {
+    bad_email: 'Email adresa nije ispravna.',
+    bad_classes: 'Broj dolazaka mora biti od 1 do 50.',
+    bad_date: 'Odaberi datum koji nije prošao.',
+    bad_reason: 'Upiši razlog, do 200 znakova.',
+    no_account: 'Nema računa s tom adresom.',
+    already_has_pass: 'Ta osoba već ima Waitlist ponudu.',
+  };
+  let shown = null; // the email whose card is on screen: grants go to it, whatever the search box says by then
+  let pending = null; // the grant waiting for "Da, dodaj"
+  let lookups = 0;
+
+  const el = (tag, props = {}, ...kids) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...kids);
+    return node;
+  };
+  const say = (text, isError = false) => { $('msg').textContent = text; $('msg').className = isError ? 'msg err' : 'msg'; };
+  const sayAndShow = (text, isError) => { say(text, isError); $('msg').focus(); };
+
+  const api = async (path, body) => {
+    try {
+      const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      if (r.status === 401) location.assign('/osoblje');
+      return { status: r.status, data: await r.json().catch(() => ({})) };
+    } catch {
+      return { status: 0, data: {} };
+    }
+  };
+
+  const arrivals = (n) => {
+    const last = n % 10, teen = n % 100 >= 11 && n % 100 <= 14;
+    return `${n} ${!teen && last === 1 ? 'dolazak' : !teen && last >= 2 && last <= 4 ? 'dolaska' : 'dolazaka'}`;
+  };
+  // "2027-03-31" as "31.3.2027."
+  const day = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return `${d}.${m}.${y}.`; };
+  const shortDay = (ymd) => { const [, m, d] = ymd.split('-').map(Number); return `${d}.${m}.`; };
+  const studioDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zagreb', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const studioClock = new Intl.DateTimeFormat('hr-HR', { timeZone: 'Europe/Zagreb', hour: '2-digit', minute: '2-digit' });
+  const today = () => studioDate.format(new Date());
+  const when = (iso) => `${shortDay(studioDate.format(new Date(iso)))} ${studioClock.format(new Date(iso))}`;
+
+  const loadLog = async () => {
+    const r = await api('/api/osoblje/krediti/zapisnik');
+    if (r.status !== 200) { $('logNote').textContent = 'Zapisnik se nije učitao.'; return r; }
+    $('logNote').textContent = r.data.entries.length ? '' : 'Još nema upisa.';
+    $('log').replaceChildren(...r.data.entries.map((e) => el('li', {},
+      el('b', { textContent: e.type === 'pass_grant' ? 'Waitlist ponuda' : `${arrivals(e.classes)}, do ${day(e.expiresOn)}` }),
+      el('div', { textContent: e.email }),
+      el('div', { className: 'note', textContent: `${e.reason} · ${when(e.at)}, ${e.staff ?? ''}` }))));
+    return r;
+  };
+
+  const stat = (value, label) => el('li', {}, el('b', { textContent: value }), el('span', { textContent: label }));
+
+  const closeSure = () => {
+    pending = null;
+    $('sure').hidden = true;
+    $('addForm').hidden = false;
+    // The note stands in for the offer form when the offer cannot be added.
+    $('passForm').hidden = !$('passNote').hidden;
+  };
+
+  const render = (email, p) => {
+    shown = email;
+    $('who').textContent = p.account ? p.account.name : email;
+    $('whoEmail').textContent = p.account ? p.account.email : 'Nema računa s tom adresom. Dolasci čekaju dok se osoba ne registrira s tim emailom.';
+    const waiting = p.waiting.map((w) => stat(String(w.classes), `čeka, do ${shortDay(w.expiresOn)}`));
+    $('stats').replaceChildren(...(p.account
+      ? [stat(String(p.credits), arrivals(p.credits).split(' ')[1]), stat(p.pass ? `${shortDay(p.pass.validFrom)} do ${shortDay(p.pass.validTo)}` : 'nema', 'Waitlist ponuda'), ...(waiting.length ? waiting : [stat('0', 'čeka')])]
+      : waiting));
+    const canPass = Boolean(p.account && !p.pass);
+    $('passNote').hidden = canPass;
+    $('passNote').textContent = p.pass ? 'Ova osoba već ima Waitlist ponudu.' : 'Waitlist ponudu možeš dodati tek kad osoba ima račun.';
+    closeSure();
+    $('found').hidden = false;
+  };
+
+  const lookUp = async (email) => {
+    const mine = ++lookups;
+    const r = await api(`/api/osoblje/krediti?email=${encodeURIComponent(email)}`);
+    if (mine !== lookups) return false;
+    if (r.status !== 200) {
+      shown = null;
+      $('found').hidden = true;
+      say(PROBLEM[r.data.code] ?? LATER, true);
+      return false;
+    }
+    render(email, r.data);
+    return true;
+  };
+
+  $('find').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    say('');
+    $('found').hidden = true;
+    for (const id of ['addForm', 'passForm']) $(id).reset();
+    if (await lookUp($('findEmail').value.trim().toLowerCase())) $('who').focus();
+  });
+
+  // The confirm box takes the place of the forms, with the values frozen as they were read.
+  const ask = (grant) => {
+    pending = grant;
+    say('');
+    $('sureTitle').textContent = grant.title;
+    $('sureWhat').textContent = grant.what;
+    $('sureWhy').textContent = `Razlog: ${grant.body.reason}`;
+    $('addForm').hidden = true;
+    $('passForm').hidden = true;
+    $('sure').hidden = false;
+    $('sureTitle').focus();
+  };
+
+  $('addForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const classes = Number($('addClasses').value);
+    const expiresOn = $('addUntil').value;
+    const reason = $('addReason').value.trim();
+    if (!Number.isInteger(classes) || classes < 1 || classes > 50) return say(PROBLEM.bad_classes, true), $('addClasses').focus();
+    if (!expiresOn || expiresOn < today()) return say(PROBLEM.bad_date, true), $('addUntil').focus();
+    if (!reason) return say(PROBLEM.bad_reason, true), $('addReason').focus();
+    ask({
+      path: '/api/osoblje/krediti/dodaj', form: 'addForm', body: { email: shown, classes, expiresOn, reason },
+      title: `Dodati ${arrivals(classes)}?`, what: `${shown}, vrijede do ${day(expiresOn)}`,
+      done: (data) => `Dodano: ${arrivals(classes)}.${data.waiting ? ' Čekaju dok se osoba ne registrira.' : ''}`,
+    });
+  });
+
+  $('passForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const reason = $('passReason').value.trim();
+    if (!reason) return say(PROBLEM.bad_reason, true), $('passReason').focus();
+    ask({
+      path: '/api/osoblje/krediti/propusnica', form: 'passForm', body: { email: shown, reason },
+      title: 'Dodati Waitlist ponudu?', what: `${shown}, neograničeno od 7.1. do 5.2.`,
+      done: () => 'Waitlist ponuda je dodana.',
+    });
+  });
+
+  $('sureNo').addEventListener('click', () => {
+    const { form } = pending;
+    closeSure();
+    $(form).querySelector('[type=submit]').focus();
+  });
+
+  $('sureYes').addEventListener('click', async () => {
+    const grant = pending;
+    if (!grant) return;
+    const buttons = [$('sureYes'), $('sureNo'), $('find').querySelector('[type=submit]')];
+    for (const b of buttons) b.disabled = true;
+    const r = await api(grant.path, grant.body);
+    const saved = r.status === 201;
+    if (saved) $(grant.form).reset();
+    await Promise.all([lookUp(grant.body.email), loadLog()]);
+    for (const b of buttons) b.disabled = false;
+    if (saved) return sayAndShow(grant.done(r.data));
+    sayAndShow(PROBLEM[r.data.code] ?? (r.status === 403 ? 'Ovu stranicu vidi samo vlasnik.' : UNSURE), true);
+  });
+
+  $('logout').addEventListener('click', async () => {
+    const r = await api('/api/osoblje/odjava', {});
+    // Never leave while the session may still be open, for example on a shared computer.
+    if (r.status !== 200 && r.status !== 401) return sayAndShow('Odjava nije uspjela. Pokušaj ponovno.', true);
+    location.assign('/osoblje');
+  });
+
+  // The log is read first: it also tells whether this person may use the page.
+  loadLog().then((r) => {
+    if (r.status === 200) { $('work').hidden = false; return; }
+    say(r.status === 403 ? 'Ovu stranicu vidi samo vlasnik.' : LATER, true);
+  });
+})();
+</script>
+</body>
+</html>
