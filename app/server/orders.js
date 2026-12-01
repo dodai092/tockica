@@ -118,8 +118,8 @@ export async function orderState(db, orderId, accountId) {
 }
 
 /**
- * The provider's callback. The raw body is stored first, whatever happens next. Then the signature, the order and the
- * amount are checked, and the payment, the order's state and the grant are written together or not at all.
+ * The provider's callback. An unsigned body is refused and not stored: the address is open to anyone, and payment_events
+ * cannot be deleted from. A signed body is stored first, whatever happens next. Then the order and the amount are checked, and the payment, the order's state and the grant are written together or not at all.
  * A callback with a provider reference seen before changes nothing.
  */
 export async function handleCallback(db, gateway, { body, headers }, now = new Date(), grants = {}) {
@@ -129,13 +129,13 @@ export async function handleCallback(db, gateway, { body, headers }, now = new D
   } catch {
     ev = { valid: false };
   }
-  await db.query('insert into payment_events (provider_ref, body) values ($1, $2)', [ev.providerRef ?? null, body]);
   if (!ev.valid) throw new OrderError('bad_callback');
+  await db.query('insert into payment_events (provider_ref, body) values ($1, $2)', [ev.providerRef ?? null, body]);
   if (ev.ignore) return { ignored: true }; // a signed event that reports no payment
 
   return inTransaction(db, async (tx) => {
     const order = (await tx.query('select * from orders where id = $1 for update', [ev.orderId])).rows[0];
-    if (!order) throw new OrderError('bad_callback');
+    if (!order) throw new OrderError('unknown_order', { providerRef: ev.providerRef });
     const found = { orderId: order.id, providerRef: ev.providerRef };
     if (ev.amountCents !== order.amount_cents) throw new OrderError('amount_mismatch', found);
     if ((await tx.query('select 1 from payments where provider_ref = $1', [ev.providerRef])).rows.length) {

@@ -133,6 +133,7 @@ test('a webhook with a bad signature is 400 and grants nothing', async () => {
   assert.equal((await webhook(o, { secret: 'whsec_wrong' })).status, 400);
   assert.equal((await request('/api/stripe/webhook', { method: 'POST', body: '{}' })).status, 400);
   assert.equal((await request('/api/stripe/webhook')).status, 405);
+  assert.equal(await count('payment_events'), 0);
   assert.deepEqual([await count('lots'), await count('payments'), (await orders())[0].status], [0, 0, 'pending']);
 });
 
@@ -149,6 +150,19 @@ test('money that cannot be granted is answered 200, so Stripe stops, and logged 
   assert.equal(logged.length, 2);
   assert.match(logged[0], new RegExp(`amount_mismatch.*${o.id}.*pi_1`));
   assert.match(logged[1], new RegExp(`double_payment.*${o.id}.*pi_b`));
+});
+
+// A Payment Link or a checkout made in Stripe's dashboard. An error answer would make Stripe retry and in time switch
+// the endpoint off, and then no card buyer would get anything.
+test('a signed payment that no order here explains is answered 200, stored and logged', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'error', (...a) => logged.push(a.join(' ')));
+  for (const [id, ref] of [[null, 'pi_link'], ['someone-elses-reference', 'pi_other']]) {
+    assert.equal((await webhook({ id, amount_cents: 500 }, { ref })).status, 200, String(id));
+  }
+  assert.deepEqual([await count('payment_events'), await count('payments'), await count('lots'), await count('passes')], [2, 0, 0, 0]);
+  assert.equal(logged.length, 2);
+  assert.match(logged[0], /no order.*pi_link/i);
 });
 
 test('a grant that fails is not answered 200, so Stripe sends it again', async (t) => {

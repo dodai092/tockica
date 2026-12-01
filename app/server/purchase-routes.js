@@ -76,8 +76,13 @@ export const stripeWebhookHandler = ({ db, now, env }) =>
     } catch (e) {
       if (!(e instanceof OrderError)) throw e;
       if (e.code === 'bad_callback') return json({ error: 'Not a payment we know', code: e.code }, 400);
-      if (!BY_HAND.includes(e.code)) throw e;
-      console.error(`PAYMENT NOT GRANTED, refund by hand: ${e.code}, order ${e.orderId}, Stripe ${e.providerRef}`);
+      if (e.code === 'unknown_order') {
+        // A payment made outside this app, a Payment Link for example. An error answer would make Stripe retry and in
+        // time switch the endpoint off, and then no card buyer would get anything.
+        console.error(`Stripe payment with no order here, nothing granted: Stripe ${e.providerRef}`);
+      } else if (BY_HAND.includes(e.code)) {
+        console.error(`PAYMENT NOT GRANTED, refund by hand: ${e.code}, order ${e.orderId}, Stripe ${e.providerRef}`);
+      } else throw e;
     }
     return json({ received: true });
   });

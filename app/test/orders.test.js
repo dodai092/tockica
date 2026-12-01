@@ -110,10 +110,10 @@ test('a bad signature or a wrong amount is refused, logged, and grants nothing',
   const bad = JSON.stringify({ sig: 'forged', ref: 'PW-9', orderId: o.id, amountCents: 9900 });
   assert.equal(await code(handleCallback(db, fake, { body: bad }, sale)), 'bad_callback');
   assert.equal(await code(handleCallback(db, fake, { body: cb({ ...o, amount_cents: 100 }) }, sale)), 'amount_mismatch');
-  assert.equal(await code(handleCallback(db, fake, { body: cb({ id: 'or_missing', amount_cents: 9900 }) }, sale)), 'bad_callback');
+  assert.equal(await code(handleCallback(db, fake, { body: cb({ id: 'or_missing', amount_cents: 9900 }) }, sale)), 'unknown_order');
   assert.equal(await count('passes'), 0);
   assert.equal(await count('payments'), 0);
-  assert.equal(await count('payment_events'), 3);
+  assert.equal(await count('payment_events'), 2);
   assert.equal((await orderState(db, o.id, 'acc_1')).status, 'pending');
 });
 
@@ -201,4 +201,11 @@ test('an ignored event is stored and changes nothing', async () => {
   assert.deepEqual(res, { ignored: true });
   assert.deepEqual([await count('payment_events'), await count('passes'), await count('payments')], [1, 0, 0]);
   assert.equal((await orderState(db, o.id, 'acc_1')).status, 'pending');
+});
+
+// The webhook address is open and payment_events cannot be deleted from, so an unsigned body must not reach the table.
+test('a callback that is not signed is not stored', async () => {
+  const forged = { body: 'x'.repeat(100000), headers: { 'stripe-signature': 't=1,v1=00' } };
+  assert.equal(await code(handleCallback(db, stripeAt(sale), forged, sale)), 'bad_callback');
+  assert.equal(await count('payment_events'), 0);
 });
