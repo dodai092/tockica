@@ -1,0 +1,9 @@
+[
+  { "id": "intro-1", "name": "Prvi put, 1 dolazak", "priceCents": 1000, "classes": 1, "validDays": null, "intro": true },
+  { "id": "intro-3", "name": "Prvi put, 3 dolaska", "priceCents": 3000, "classes": 3, "validDays": null, "intro": true },
+  { "id": "regular-1", "name": "1 dolazak", "priceCents": 1500, "classes": 1, "validDays": null, "intro": false },
+  { "id": "regular-3", "name": "3 dolaska", "priceCents": 4000, "classes": 3, "validDays": null, "intro": false },
+  { "id": "regular-5", "name": "5 dolazaka", "priceCents": 6500, "classes": 5, "validDays": null, "intro": false },
+  { "id": "regular-9", "name": "9 dolazaka", "priceCents": 11500, "classes": 9, "validDays": null, "intro": false },
+  { "id": "regular-12", "name": "12 dolazaka", "priceCents": 14400, "classes": 12, "validDays": null, "intro": false }
+]
