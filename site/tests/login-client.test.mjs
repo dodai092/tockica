@@ -70,6 +70,14 @@ test('fetchMe passes on credits, a number or unlimited, and leaves the field out
     assert.deepEqual(await fetchMe(reply(200, { ...me, credits })), me, String(credits));
 });
 
+test('fetchMe passes on a paid pass with its two dates, and nothing else shaped like one', async () => {
+  const me = { firstName: 'Ana', lastName: 'Horvat', email: 'a@b.hr' };
+  const pass = { validFrom: '2027-01-07', validTo: '2027-02-05' };
+  assert.deepEqual(await fetchMe(reply(200, { ...me, pass: { ...pass, id: 'ps_1' } })), { ...me, pass });
+  for (const bad of [null, {}, { validFrom: '2027-01-07' }, { validFrom: 1, validTo: 2 }, 'yes'])
+    assert.deepEqual(await fetchMe(reply(200, { ...me, pass: bad })), me, JSON.stringify(bad));
+});
+
 test('logout posts to /api/logout and says whether the app confirmed it', async () => {
   const { fn, calls } = recorder(200);
   assert.equal(await logout(fn), true);

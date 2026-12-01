@@ -2,7 +2,7 @@
 import Page from '~/components/client/Page.astro';
 import OfferTile from '~/components/client/home/OfferTile.astro';
 import SpinBike from '~/components/client/SpinBike.astro';
-import { getCopy } from '~/i18n';
+import { getCopy, pathFor } from '~/i18n';
 import type { Lang } from '~/i18n';
 
 interface Props {
@@ -20,6 +20,7 @@ const t = getCopy(lang).packsPage;
   </section>
   <OfferTile lang={lang} full />
   <section class="relative isolate mx-auto max-w-7xl px-4 sm:px-6 pb-12 md:pb-16">
+    <a data-buy-link href={pathFor('account', lang)} class="btn-primary mb-6 inline-flex">{t.buy}</a>
     <p class="text-sm opacity-75">
       {t.noteDuration}<br />
       {t.noteAbs}

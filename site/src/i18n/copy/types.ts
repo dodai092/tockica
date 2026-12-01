@@ -57,6 +57,7 @@ export type Copy = {
   };
   firstTimePage: { title: string; description: string; lead: string };
   packsPage: {
+    buy: string;
     title: string;
     description: string;
     noteDuration: string;
@@ -201,6 +202,49 @@ export type Copy = {
     toSchedule: string;
     loading: string;
     retry: string;
+    /** The balance card and buying. */
+    buy: {
+      pluralLocale: string;
+      classOne: string;
+      classFew: string;
+      classMany: string;
+      balance: string;
+      unlimited: string;
+      fromTo: string;
+      extra: string;
+      none: string;
+      noneOrOffer: string;
+      saleUntil: string;
+      offerName: string;
+      offerWhat: string;
+      offerTerms: string;
+      offerBuy: string;
+      introHeading: string;
+      introName: string;
+      packsHeading: string;
+      countsFrom: string;
+      validDays: string;
+      cheaper: string;
+      button: string;
+      buttonLabel: string;
+      opening: string;
+      paid: string;
+      paidOffer: string;
+      paidPack: string;
+      waiting: string;
+      waitingText: string;
+      payFailed: string;
+      payFailedText: string;
+      unchecked: string;
+      uncheckedText: string;
+      checkAgain: string;
+      buyFailed: string;
+      saleClosed: string;
+      soldOut: string;
+      introUsed: string;
+      alreadyHasPass: string;
+      alreadyOrdered: string;
+    };
   };
   bikeSheet: {
     title: string;

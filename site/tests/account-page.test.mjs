@@ -70,12 +70,21 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
  * The account page with a fake booking app. Every POST waits until the test answers it with `answer(status, body)` or
  * `drop()`. `mine` is what GET /api/bookings returns, null makes it fail, 401 says the session is over.
  */
-async function open({ signedIn = true, mine, width = 390, path = '/moj-racun' } = {}) {
+async function open({
+  signedIn = true,
+  mine,
+  width = 390,
+  path = '/moj-racun',
+  me,
+  shop,
+  orders = [],
+  now = NOW,
+} = {}) {
   const page = await browser.newPage({ viewport: { width, height: 844 } });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.clock.install({ time: NOW });
+  await page.clock.install({ time: now });
   const app = {
     posts: [],
     gets: 0,
@@ -83,6 +92,26 @@ async function open({ signedIn = true, mine, width = 390, path = '/moj-racun' } 
     mine: mine === undefined ? { bookings: [FIRST(), SECOND()], waitlist: [WAIT()] } : mine,
   };
   app.login = await fakeBookingApp(page, { signedIn });
+  // Buying. `shop` is what the account can buy (none: card payment is not set up), `orders` the order's answers in turn,
+  // the last one repeating. `me` adds credits and a pass to the account.
+  Object.assign(app, { me, shop, orders, bought: [], asked: 0, stripe: [] });
+  if (me) await page.route('**/api/me', (route) => route.fulfill({ json: { ...ME, ...app.me } }));
+  await page.route(/\/api\/orders(\/status.*)?$/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/status')) {
+      const answer = app.orders[Math.min(app.asked++, app.orders.length - 1)];
+      return answer ? route.fulfill({ json: answer }) : route.fulfill({ status: 404, json: {} });
+    }
+    if (route.request().method() === 'GET')
+      return app.shop ? route.fulfill({ json: app.shop }) : route.fulfill({ status: 503, json: {} });
+    app.bought.push(route.request().postDataJSON());
+    const [status, body] = await new Promise((r) => app.held.push(r));
+    return status ? route.fulfill({ status, json: body }) : route.abort();
+  });
+  await page.route('https://checkout.stripe.test/**', (route) => {
+    app.stripe.push(route.request().url());
+    return route.fulfill({ contentType: 'text/html', body: '<title>Stripe</title><p>pay here</p>' });
+  });
   const hold = async (route) => {
     app.posts.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
     const [status, body] = await new Promise((r) => app.held.push(r));
@@ -384,4 +413,155 @@ test('the page is hidden from search in both languages', async () => {
     const html = await (await fetch(origin + path)).text();
     assert.match(html, /<meta (?=[^>]*name="robots")[^>]*content="noindex/, path);
   }
+});
+
+const OFFER = { priceCents: 9900, validFrom: '2027-01-07', validTo: '2027-02-05', saleTo: '2026-12-31' };
+const PASS = { validFrom: '2027-01-07', validTo: '2027-02-05' };
+const SHOP = () => ({
+  offer: OFFER,
+  packs: ['intro-1', 'intro-3', 'regular-1', 'regular-3', 'regular-5', 'regular-9', 'regular-12'].map((id) => ({
+    id,
+    validDays: 40,
+  })),
+});
+const DECEMBER = new Date('2026-12-22T10:00:00+01:00');
+const nothingBooked = { bookings: [], waitlist: [] };
+const buying = (extra) =>
+  open({ now: DECEMBER, mine: nothingBooked, me: { credits: 0, pass: null }, shop: SHOP(), ...extra });
+
+for (const width of [390, 1280]) {
+  test(`${width}px: the balance, then the offer, then the packs with their length, with no sideways scroll`, async () => {
+    const t = await buying({ width });
+    await t.shows('Kupi za 99 €');
+    const text = await t.text();
+    const order = ['Tvoji dolasci', 'Samo do 31.12.', 'Za prvi put', 'Prvi put, 1 dolazak', 'Paketi', '12 dolazaka'];
+    assert.deepEqual(
+      [...order].sort((a, b) => text.indexOf(a) - text.indexOf(b)),
+      order
+    );
+    assert.ok(
+      order.every((s) => text.includes(s)),
+      text
+    );
+    for (const s of [
+      'trebaš dolazak ili Waitlist ponudu',
+      'vrijedi 40 dana',
+      '11% povoljnije',
+      'Rok se računa od 7.1.',
+    ])
+      assert.ok(text.includes(s), s);
+    assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await t.done();
+  });
+}
+
+test('with card payment not set up, nothing is offered and the page works as before', async () => {
+  const t = await open({ me: { credits: 2, pass: null } });
+  await t.shows('Sljedeći događaj');
+  await t.shows('Tvoji dolasci');
+  assert.equal(await t.root.locator('[data-buy]').count(), 0);
+  await t.done();
+});
+
+test('a pass bought for later shows its dates, not a zero, and the offer is gone', async () => {
+  const t = await buying({ me: { credits: 0, pass: PASS }, shop: { ...SHOP(), offer: null } });
+  await t.shows('Neograničeno');
+  await t.shows('od 7.1. do 5.2.');
+  assert.equal(await t.root.locator('[data-offer]').count(), 0);
+  assert.equal(
+    await t.root
+      .locator('[data-balance]')
+      .innerText()
+      .then((s) => /\b0\b/.test(s)),
+    false
+  );
+  await t.done();
+});
+
+test('buying sends one request, locks the other buttons, and goes to Stripe', async () => {
+  const t = await buying();
+  const first = t.root.locator('[data-buy="regular-5"]');
+  await first.click();
+  await t.until(async () => (await first.innerText()) === 'Otvaramo plaćanje…', 'says it is opening');
+  assert.equal(await t.root.locator('[data-buy]:enabled').count(), 0);
+  await t.answer(201, { url: 'https://checkout.stripe.test/pay' });
+  await t.page.waitForURL('https://checkout.stripe.test/pay');
+  assert.deepEqual(t.app.bought, [{ kind: 'pack', packId: 'regular-5', lang: 'hr' }]);
+  await t.done();
+});
+
+for (const [what, answer, says] of [
+  ['the offer is already open', [409, { code: 'already_ordered' }], 'Kupnja ponude je već započeta'],
+  ['Stripe is down', [409, { code: 'provider_unavailable' }], 'Ništa nije naplaćeno'],
+  ['the connection drops', [0, {}], 'Ništa nije naplaćeno'],
+]) {
+  test(`buying, ${what}: says why, and the buttons work again`, async () => {
+    const t = await buying();
+    await t.root.locator('[data-buy="offer"]').click();
+    await t.answer(...answer);
+    await t.shows(says);
+    await t.until(async () => (await t.root.locator('[data-buy]:disabled').count()) === 0, 'enabled again');
+    assert.equal(await t.page.evaluate(() => document.activeElement?.hasAttribute('data-buy-error')), true);
+    assert.deepEqual(t.app.bought, [{ kind: 'waitlist_offer', lang: 'hr' }]);
+    await t.done();
+  });
+}
+
+const notice = (t) => t.root.locator('[data-purchase-notice]');
+const BACK = '/moj-racun?narudzba=or_1';
+
+test('back from Stripe: it waits until the app says paid, and only then says so', async () => {
+  const pending = { status: 'pending', product_kind: 'waitlist_offer' };
+  const t = await buying({ path: BACK, orders: [pending, pending, { ...pending, status: 'paid' }] });
+  await t.until(async () => (await notice(t).innerText()).includes('Čekamo potvrdu uplate'), 'waiting');
+  assert.ok(!(await t.text()).includes('Uplata je primljena'));
+  t.app.me = { credits: 0, pass: PASS };
+  for (let i = 0; i < 2; i++) {
+    await wait(200);
+    await t.page.clock.fastForward(3100);
+  }
+  await t.until(async () => (await notice(t).innerText()).includes('Uplata je primljena'), 'paid');
+  await t.until(
+    async () => (await notice(t).innerText()).includes('Waitlist ponuda je tvoja od 7.1. do 5.2.'),
+    'the dates'
+  );
+  await t.shows('Neograničeno');
+  assert.equal(t.app.asked, 3);
+  await t.done();
+});
+
+test('still not paid after the checks: it stops asking, and Check again asks once', async () => {
+  const t = await buying({ path: BACK, orders: [{ status: 'pending', product_kind: 'pack' }] });
+  for (let i = 0; i < 8; i++) {
+    await wait(150);
+    await t.page.clock.fastForward(3100);
+  }
+  assert.equal(t.app.asked, 5);
+  const again = t.button('Provjeri ponovno');
+  assert.equal(await again.isEnabled(), true);
+  await again.click();
+  await t.until(() => t.app.asked === 6, 'one more');
+  await wait(300);
+  assert.equal(t.app.asked, 6);
+  assert.ok(!(await t.text()).includes('Uplata je primljena'));
+  await t.done();
+});
+
+test('an order the app does not know is never called paid', async () => {
+  const t = await buying({ path: BACK, orders: [] });
+  await t.until(async () => (await notice(t).innerText()).includes('Ne možemo provjeriti uplatu'), 'unchecked');
+  assert.ok(!(await t.text()).includes('Uplata je primljena'));
+  await t.done();
+});
+
+test('English: buying asks for the English page and the words are English', async () => {
+  const t = await buying({ path: '/en/my-account' });
+  await t.shows('Buy for €99');
+  await t.shows('First time, 1 class');
+  await t.root.locator('[data-buy="intro-1"]').click();
+  await t.until(() => t.app.bought.length === 1, 'sent');
+  assert.deepEqual(t.app.bought, [{ kind: 'pack', packId: 'intro-1', lang: 'en' }]);
+  await t.answer(409, { code: 'intro_used' });
+  await t.shows('You cannot buy this first time pack now');
+  await t.done();
 });

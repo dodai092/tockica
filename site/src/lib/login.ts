@@ -5,7 +5,9 @@
 import { withBase } from './base.ts';
 
 // `credits` is there only while the app has credits switched on: the usable balance, or 'unlimited' on an unlimited pass.
-export type Me = { firstName: string; lastName: string; email: string; credits?: number | 'unlimited' };
+// `pass` is a paid pass with its studio days, also one that has not started yet.
+export type Pass = { validFrom: string; validTo: string };
+export type Me = { firstName: string; lastName: string; email: string; credits?: number | 'unlimited'; pass?: Pass };
 export type LoginResult = { ok: true } | { ok: false; reason: 'credentials' | 'no-account' | 'unavailable' };
 
 type Send = (url: string, init?: RequestInit) => Promise<Pick<Response, 'status' | 'json'>>;
@@ -36,9 +38,16 @@ export async function fetchMe(send: Send = fetch): Promise<Me | null | 'unknown'
     const r = await send(withBase('/api/me'), { credentials: 'same-origin' });
     if (r.status === 401) return null;
     if (r.status !== 200) return 'unknown';
-    const { firstName, lastName, email, credits } = (await r.json()) as Me;
+    const { firstName, lastName, email, credits, pass } = (await r.json()) as Me;
     const known = credits === 'unlimited' || (Number.isInteger(credits) && (credits as number) >= 0);
-    return { firstName, lastName, email, ...(known && { credits }) };
+    const dated = typeof pass?.validFrom === 'string' && typeof pass.validTo === 'string';
+    return {
+      firstName,
+      lastName,
+      email,
+      ...(known && { credits }),
+      ...(dated && { pass: { validFrom: pass.validFrom, validTo: pass.validTo } }),
+    };
   } catch {
     return 'unknown';
   }
