@@ -75,6 +75,15 @@ test('messages never move the page: no message above the heading, errors in a re
   assert.ok(html.indexOf('id="err"') < html.indexOf('id="riders"'), 'and above the rider list');
 });
 
+test('the tick moves like the site: the two curves are the site tokens, no other curve, and reduced motion drops the movement', async () => {
+  const site = await readFile(new URL('../../site/src/components/client/MotionStyles.astro', import.meta.url), 'utf8');
+  const token = (css, name) => css.match(new RegExp(`--${name}:\\s*(cubic-bezier\\([^)]*\\))`))?.[1].replace(/\s/g, '').replace(/(^|[^\d])0\./g, '$1.');
+  for (const name of ['ease-out', 'ease-spring']) assert.equal(token(html, name), token(site, name), name);
+  assert.equal([...html.matchAll(/cubic-bezier/g)].length, 2);
+  assert.match(html, /\.tick:active \.box\{transform:scale\(\.96\);transition-duration:\.08s\}/);
+  assert.match(html, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.tick:active \.box\{transform:none\}/);
+});
+
 let server, base;
 before(async () => {
   server = createDevServer(async () => new Response('Not found', { status: 404 }));

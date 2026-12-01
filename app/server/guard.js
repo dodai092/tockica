@@ -54,7 +54,9 @@ export function createGuardedRouter({ getSession }) {
         return res;
       } catch (e) {
         if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
-        throw e;
+        // A fault. The detail is for the server log only: thrown on, Netlify would show it to the visitor.
+        console.error(`${route.path} failed:`, e.stack ?? e.message);
+        return Response.json({ error: 'Something went wrong, try again' }, { status: 500 });
       }
     },
   };

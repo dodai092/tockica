@@ -10,7 +10,9 @@
 /* Reception check-in (plan 2026-11-21-reception-check-in.md, layout B of .impeccable/options/checkin-screen-b.html).
    The site's dark look (site/src/brand.ts): slate page, near-white button with a slate label, no red anywhere.
    System fonts only: nothing is loaded from another site. Wording is proposed, Dunia approves it. */
-:root{--page:#232a35;--card:#3a4454;--ink:#f7f7f7;--text:#e5e7eb;--muted:#c4c8d0;--line:#8791a3;--btn:#f7f7f7;--btn-text:#232a35;--btn-hover:#e0e0e0;--err:#ffb3ad}
+:root{--page:#232a35;--card:#3a4454;--ink:#f7f7f7;--text:#e5e7eb;--muted:#c4c8d0;--line:#8791a3;--btn:#f7f7f7;--btn-text:#232a35;--btn-hover:#e0e0e0;--err:#ffb3ad;
+  /* The site's motion tokens (site/src/components/client/MotionStyles.astro). A test keeps them equal. */
+  --ease-out:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.34,1.56,.64,1)}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--page);color:var(--text);font:400 16px/1.5 Roboto,system-ui,-apple-system,"Segoe UI",sans-serif}
 h1,h2{font-family:Montserrat,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:0}
@@ -47,10 +49,32 @@ ul{list-style:none;margin:0;padding:0}
 .row{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;padding:8px 12px;margin:0 0 8px;background:var(--card);border-radius:12px}
 .bike{font:800 18px Montserrat,system-ui,sans-serif;color:var(--ink);text-align:center}
 .nm{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
-.tick{width:64px;height:48px;padding:0;display:grid;place-items:center;background:transparent;border:0;border-radius:8px}
-.box{width:32px;height:32px;display:grid;place-items:center;border:2px solid var(--line);border-radius:8px;color:transparent}
+.tick{position:relative;width:64px;height:48px;padding:0;display:grid;place-items:center;background:transparent;border:0;border-radius:8px}
+.box{width:32px;height:32px;display:grid;place-items:center;border:2px solid var(--line);border-radius:8px;color:var(--btn-text);transition:transform .35s var(--ease-spring),background-color .2s,border-color .2s}
+/* Press like the site's buttons. The check fades and grows in, and leaves the same way. */
+.tick:active .box{transform:scale(.96);transition-duration:.08s}
+.box svg{opacity:0;transform:scale(.8);transition:opacity .24s var(--ease-out),transform .24s var(--ease-out)}
+.tick[aria-checked=true] .box svg{opacity:1;transform:none}
 .tick:hover .box{border-color:var(--ink)}
-.tick[aria-checked=true] .box{background:var(--btn);border-color:var(--btn);color:var(--btn-text)}
+.tick[aria-checked=true] .box{background:var(--btn);border-color:var(--btn)}
+/* A ring around the box while the tick is saving: a line with a soft tail goes round. When the server confirms, the whole
+   ring lights up, then fades. A failed save never gets that. The turning is the one looping motion, an exception to the
+   site's rule: it runs only while a save waits. Paused, not removed, so it fades out where it is. */
+.mark{position:absolute;left:10px;top:2px;width:44px;height:44px;pointer-events:none;opacity:0;transition:opacity .2s ease-in-out}
+.tick.saving .mark,.tick.done .mark{opacity:1;transition:opacity .12s var(--ease-out)}
+.cut{position:absolute;inset:0;border-radius:13px;padding:2px;overflow:hidden;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.cut::before{content:"";position:absolute;inset:-12px;background:conic-gradient(rgb(247 247 247/.2) 0 30%,rgb(247 247 247/.35) 52%,#f7f7f7 94% 99%,rgb(247 247 247/.2));animation:turn .8s linear infinite paused}
+.tick.saving .cut::before,.tick.done .cut::before{animation-play-state:running}
+@keyframes turn{to{transform:rotate(1turn)}}
+.full{position:absolute;inset:0;border:2px solid var(--ink);border-radius:13px;opacity:0;transition:opacity 0s .2s}
+.tick.done .full{opacity:1;transition:opacity .2s var(--ease-out)}
+@media (prefers-reduced-motion:reduce){
+.mark{border:2px dashed var(--ink);border-radius:13px}
+.cut,.full{display:none}
+.box{transition:background-color .2s,border-color .2s}
+.tick:active .box{transform:none}
+.box svg{transform:none;transition:opacity .2s}
+}
 @media (max-width:540px){.row{grid-template-columns:36px 1fr auto}}
 [hidden]{display:none!important}
 </style>
@@ -73,7 +97,7 @@ ul{list-style:none;margin:0;padding:0}
 
 <section id="screen" hidden>
   <h1 id="title" tabindex="-1">Recepcija</h1>
-  <p id="empty" class="sub" hidden>Danas nema treninga.</p>
+  <p id="empty" class="sub" hidden>Danas nema događaja.</p>
   <div id="strip" class="strip" role="group" aria-label="Današnji treninzi"></div>
   <div id="detail" hidden>
     <div class="top"><h2 id="classTitle"></h2><div id="counts" class="sub"></div></div>
@@ -94,7 +118,9 @@ ul{list-style:none;margin:0;padding:0}
     wrong: 'Pogrešan email ili lozinka.', later: 'Trenutno nije dostupno, pokušaj kasnije.', tooMany: 'Previše pokušaja. Pokušaj ponovno za 15 minuta.',
     noAccess: 'Ovaj račun nema pristup recepciji.', notSaved: 'Promjena nije spremljena. Popis je osvježen.', loadFail: 'Popis se nije učitao. Pokušaj ponovno.',
   };
-  const api = (path, method = 'GET', body) => fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const api = (path, method = 'GET', body, signal) => fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal });
+  // A save or a list that has no full answer in 10 s counts as failed. Not AbortSignal.timeout: older phones lack it.
+  const within10s = () => { const c = new AbortController(); setTimeout(() => c.abort(), 10000); return c.signal; };
   // Messages never push the page: an error has a line that is always reserved, a success is only announced to screen readers.
   const loginSay = (text) => { $('loginMsg').textContent = text; };
   const fail = (text) => { $('err').textContent = text; };
@@ -108,39 +134,53 @@ ul{list-style:none;margin:0;padding:0}
   };
 
   let classes = [], current = null, riders = [];
+  // A tap shows at once. Until the server has confirmed it, the wanted tick lives here, by booking, so a redrawn
+  // list keeps it. rider.status stays what the server last said.
+  const pending = new Map();
+  const inFlight = new Set();
+  // How many saves the server has confirmed. A list asked for before the latest one may not include it.
+  let confirmed = 0;
+  const isTicked = (r) => (pending.has(r.bookingId) ? pending.get(r.bookingId).want : r.status === 'attended');
 
   const showLogin = () => { $('login').hidden = false; $('screen').hidden = true; $('logout').hidden = true; $('staffEmail').focus(); };
   const showScreen = () => { $('login').hidden = true; $('screen').hidden = false; $('logout').hidden = false; };
-  const lostSession = () => { loginSay(''); showLogin(); };
+  const lostSession = () => { pending.clear(); loginSay(''); showLogin(); };
 
-  const hasEnded = () => new Date(current.startsAt).getTime() + current.durationMin * 60000 <= Date.now();
+  const hasEnded = (cls = current) => new Date(cls.startsAt).getTime() + cls.durationMin * 60000 <= Date.now();
 
   // While the class runs an unchecked rider is waiting, after it they did not come. Read from the clock, not from
   // each status, so a page left open past the end never says nobody missed the class.
   const counts = () => {
-    const came = riders.filter((r) => r.status === 'attended').length;
+    const came = riders.filter(isTicked).length;
     $('counts').textContent = `${came} došlo, ${riders.length - came} ${hasEnded() ? 'nije došlo' : 'čeka'}`;
   };
 
   const rowFor = (r) => el('li', { class: 'row', 'data-id': r.bookingId },
     el('span', { class: 'bike' }, String(r.bikeNo)),
     el('span', { class: 'nm' }, r.name),
-    el('button', { type: 'button', class: 'tick', role: 'checkbox', 'aria-checked': String(r.status === 'attended'), 'aria-label': `Dolazak, bicikl ${r.bikeNo}, ${r.name}`, html: `<span class="box">${CHECK}</span>` }));
+    el('button', { type: 'button', class: 'tick', role: 'checkbox', 'aria-checked': String(isTicked(r)), 'aria-label': `Dolazak, bicikl ${r.bikeNo}, ${r.name}`, html: `<span class="box">${CHECK}</span><span class="mark" aria-hidden="true"><span class="cut"></span><span class="full"></span></span>` }));
 
   // Redraws the rows only. The class strip keeps its buttons, so focus stays where it is.
   const drawRiders = () => {
     $('riders').replaceChildren(...riders.map(rowFor));
+    for (const id of pending.keys()) paint(id);
     counts();
   };
 
   const loadRoster = async () => {
     const asked = current;
-    const r = await api(`/api/osoblje/prijava/trening?id=${encodeURIComponent(asked.id)}`);
-    if (r.status === 401) return lostSession();
-    if (!r.ok) return fail(T.loadFail);
-    const body = await r.json();
+    const before = confirmed;
+    let r, body;
+    try {
+      r = await api(`/api/osoblje/prijava/trening?id=${encodeURIComponent(asked.id)}`, 'GET', undefined, within10s());
+      if (r.status === 401) return lostSession();
+      if (r.ok) body = await r.json();
+    } catch { /* no connection, too slow, or a broken reply */ }
     // A slower answer for a class that is no longer selected must not land under the other class's title.
     if (asked !== current) return;
+    if (!body) return fail(T.loadFail);
+    // A save was confirmed while this list was on its way, so the list may be older than the save. Ask again.
+    if (confirmed !== before) return loadRoster();
     riders = body.riders;
     fail('');
     drawRiders();
@@ -191,27 +231,96 @@ ul{list-style:none;margin:0;padding:0}
     loginSay(r.status === 429 ? T.tooMany : r.status === 503 ? T.later : T.wrong);
   });
 
-  $('logout').addEventListener('click', async () => { await api('/api/osoblje/odjava', 'POST', {}); classes = []; riders = []; $('detail').hidden = true; fail(''); announce(''); loginSay(''); showLogin(); });
+  $('logout').addEventListener('click', async () => { while (inFlight.size) await Promise.all(inFlight); await api('/api/osoblje/odjava', 'POST', {}); pending.clear(); classes = []; riders = []; $('detail').hidden = true; fail(''); announce(''); loginSay(''); showLogin(); });
 
   $('strip').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (b) pick(classes.find((c) => c.id === b.dataset.id)); });
 
-  $('riders').addEventListener('click', async (e) => {
+  const tickOf = (id) => $('riders').querySelector(`li[data-id="${CSS.escape(id)}"] .tick`);
+  const finishing = new WeakMap();
+
+  // Only for a confirmed save: the ring closes, stays a moment, and goes.
+  const finish = (id) => {
+    const b = tickOf(id);
+    if (!b) return;
+    b.classList.add('done');
+    clearTimeout(finishing.get(b));
+    finishing.set(b, setTimeout(() => b.classList.remove('done'), 450));
+  };
+
+  // Shows a rider's tick on whichever row is on screen now. The row stays, so focus stays on the field just used.
+  const paint = (id) => {
+    const rider = riders.find((r) => r.bookingId === id);
+    if (!rider) return;
+    const b = tickOf(id);
+    b.setAttribute('aria-checked', String(isTicked(rider)));
+    b.classList.toggle('saving', pending.has(id));
+    if (pending.has(id)) b.classList.remove('done');
+    counts();
+  };
+
+  const saveFailed = async (id) => {
+    pending.delete(id);
+    // Back to the last confirmed tick at once. Then the saved list, which is the truth, if it can be loaded.
+    paint(id);
+    await loadRoster();
+    if ($('err').textContent !== T.loadFail) fail(T.notSaved);
+    paint(id);
+  };
+
+  // One request at a time for each rider. Taps made meanwhile only change what is wanted, and the last one is sent next.
+  const save = async (id, cls) => {
+    const wish = pending.get(id);
+    let saved = riders.find((r) => r.bookingId === id);
+    while (pending.get(id) === wish && wish.want !== (saved.status === 'attended')) {
+      const target = wish.want;
+      // Unchecking goes back to waiting while the class runs, and to no-show once it has ended.
+      const set = target ? 'attended' : hasEnded(cls) ? 'no_show' : 'booked';
+      let r, out;
+      try {
+        r = await api('/api/osoblje/prijava/status', 'POST', { bookingId: id, status: set }, within10s());
+        if (r.status === 401) return lostSession();
+        if (r.ok) out = await r.json();
+      } catch { /* no connection, too slow, or a broken reply: handled as not saved */ }
+      if (!out) return saveFailed(id);
+      confirmed += 1;
+      // The list may have been redrawn while waiting, so the row's data is looked up again.
+      saved = riders.find((x) => x.bookingId === id) ?? saved;
+      saved.status = out.status;
+      saved.checkedInAt = out.checkedInAt;
+      announce(`${saved.name}: ${WORD[saved.status]}`);
+    }
+    if (pending.get(id) !== wish) return paint(id);
+    pending.delete(id);
+    paint(id);
+    finish(id);
+  };
+
+  $('riders').addEventListener('click', (e) => {
     const b = e.target.closest('button.tick');
     if (!b) return;
-    const li = b.closest('li'), rider = riders.find((r) => r.bookingId === li.dataset.id);
-    // Unchecking goes back to waiting while the class runs, and to no-show once it has ended.
-    const set = rider.status !== 'attended' ? 'attended' : hasEnded() ? 'no_show' : 'booked';
-    const r = await api('/api/osoblje/prijava/status', 'POST', { bookingId: rider.bookingId, status: set });
-    if (r.status === 401) return lostSession();
-    if (!r.ok) { await loadRoster(); return fail(T.notSaved); }
-    const out = await r.json();
-    rider.status = out.status;
-    rider.checkedInAt = out.checkedInAt;
+    const id = b.closest('li').dataset.id;
+    const want = !isTicked(riders.find((r) => r.bookingId === id));
+    const saving = pending.get(id);
+    // A new tap clears an old error. A save that finishes does not, so it cannot hide another rider's failure.
     fail('');
-    announce(`${rider.name}: ${WORD[rider.status]}`);
-    // The row stays, so only the checked state changes and focus stays on the field just used.
-    b.setAttribute('aria-checked', String(rider.status === 'attended'));
-    counts();
+    if (saving) saving.want = want;
+    else pending.set(id, { want });
+    paint(id);
+    if (!saving) {
+      const run = save(id, current).finally(() => inFlight.delete(run));
+      inFlight.add(run);
+    }
+  });
+
+  // iOS only applies :active when something listens for touches.
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
+  // Leaving now could lose a tap that is not sent or not saved yet. The browser shows its own question, though not
+  // always, and phones often do not.
+  window.addEventListener('beforeunload', (e) => {
+    if (!pending.size) return;
+    e.preventDefault();
+    e.returnValue = '';
   });
 
   // Back on the tab after a while: the list may have changed (a booking, the no-show sweep).

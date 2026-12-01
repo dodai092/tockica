@@ -45,3 +45,21 @@ test('a path nobody registered is 404, including anything under /api/osoblje', a
   assert.equal((await route(get('/api/nope'))).status, 404);
   assert.equal((await route(get('/api/osoblje/cijene'))).status, 404);
 });
+
+// Seen live 2026-11-26: with the database out of connections, Netlify's own error answer showed the visitor the error
+// text, server file paths and a stack trace.
+test('a fault answers 500 with no detail, and the detail goes to the log', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'error', (...args) => logged.push(args.map(String).join(' ')));
+  const secret = 'max clients reached in session mode, at /var/task/server/functions/api.mjs:165';
+  const broken = { query: async () => { throw new Error(secret); } };
+  const route = createRoute({ pool: () => broken, now });
+  // The first fails inside a handler, the second while looking up who is signed in.
+  const signedIn = new Request('https://app.example.test/api/bookings', { headers: { cookie: 'tockica_session=abc' } });
+  for (const req of [get('/api/schedule.json'), signedIn]) {
+    const res = await route(req);
+    assert.equal(res.status, 500);
+    assert.deepEqual(await res.json(), { error: 'Something went wrong, try again' });
+  }
+  assert.equal(logged.filter((line) => line.includes(secret)).length, 2);
+});
