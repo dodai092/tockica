@@ -1,7 +1,8 @@
 // The purchase flow (plan update 2026-11-17 section 2.10). The server sets the price and decides who may buy, the payment
 // provider's callback grants what was bought, and coming back to the site grants nothing.
-// The gateway is a small interface because PayWay's real signing and callback are not known yet:
+// The gateway is a small interface (stripe.js implements it):
 //   gateway.parse(body, headers) -> { valid, providerRef, orderId, amountCents, status: 'succeeded' | 'failed' }
+//                                or { valid: true, ignore: true }
 // A paid pack is granted by the function handed in as grants.pack (credits.js grantPackForOrder) inside the same transaction.
 import { newId } from '../../prototype/src/model.js';
 import { studioTime } from '../../prototype/src/time.js';
@@ -88,6 +89,7 @@ export async function handleCallback(db, gateway, { body, headers }, now = new D
   }
   await db.query('insert into payment_events (provider_ref, body) values ($1, $2)', [ev.providerRef ?? null, body]);
   if (!ev.valid) throw new OrderError('bad_callback');
+  if (ev.ignore) return { ignored: true }; // a signed event that reports no payment
 
   return inTransaction(db, async (tx) => {
     const order = (await tx.query('select * from orders where id = $1 for update', [ev.orderId])).rows[0];

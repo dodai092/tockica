@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { openTestDb } from './db.js';
 import { createOrder, handleCallback, expireOrders, orderState, OrderError } from '../server/orders.js';
+import { stripeGateway } from '../server/stripe.js';
+import { createHmac } from 'node:crypto';
 
 let db;
 before(async () => {
@@ -158,4 +160,45 @@ test('a pack is granted through the grant that is handed in, once, until the led
   await handleCallback(db, fake, { body: cb(o) }, sale, grants);
   assert.deepEqual(granted, ['pk_5']);
   assert.equal(await code(handleCallback(db, fake, { body: JSON.stringify({ sig: 'ok', ref: 'PW-5', orderId: (await createOrder(db, { accountId: 'acc_2', kind: 'pack', packId: 'pk_5' }, sale)).id, amountCents: 6500 }) }, sale)), 'pack_grant_missing');
+});
+
+// The same flow through the real Stripe adapter, with webhook bodies signed here.
+const STRIPE_SECRET = 'whsec_test';
+const stripeAt = (when) => stripeGateway({ webhookSecret: STRIPE_SECRET, now: () => when });
+const webhook = (when, object, type = 'checkout.session.completed') => {
+  const body = JSON.stringify({ type, data: { object } });
+  const t = Math.floor(when.getTime() / 1000);
+  return { body, headers: { 'stripe-signature': `t=${t},v1=${createHmac('sha256', STRIPE_SECRET).update(`${t}.${body}`).digest('hex')}` } };
+};
+const paidSession = (o, extra) => ({ id: 'cs_1', client_reference_id: o.id, amount_total: o.amount_cents, payment_intent: 'pi_1', payment_status: 'paid', ...extra });
+
+test('the same Stripe webhook twice grants once', async () => {
+  const o = await createOrder(db, { accountId: 'acc_1', kind: 'waitlist_offer' }, sale);
+  await handleCallback(db, stripeAt(sale), webhook(sale, paidSession(o)), sale);
+  const again = await handleCallback(db, stripeAt(sale), webhook(sale, paidSession(o)), sale);
+  assert.equal(again.duplicate, true);
+  assert.deepEqual([await count('passes'), await count('payments')], [1, 1]);
+});
+
+test('a Stripe payment that arrives after the order expired is still granted', async () => {
+  const o = await createOrder(db, { accountId: 'acc_1', kind: 'waitlist_offer' }, sale);
+  const later = new Date(sale.getTime() + 3 * 3600 * 1000);
+  await expireOrders(db, later);
+  await handleCallback(db, stripeAt(later), webhook(later, paidSession(o)), later);
+  assert.equal((await orderState(db, o.id, 'acc_1')).status, 'paid');
+  assert.equal(await count('passes'), 1);
+});
+
+test('a signed webhook with a different amount grants nothing', async () => {
+  const o = await createOrder(db, { accountId: 'acc_1', kind: 'waitlist_offer' }, sale);
+  assert.equal(await code(handleCallback(db, stripeAt(sale), webhook(sale, paidSession(o, { amount_total: 100 })), sale)), 'amount_mismatch');
+  assert.deepEqual([await count('passes'), await count('payments')], [0, 0]);
+});
+
+test('an ignored event is stored and changes nothing', async () => {
+  const o = await createOrder(db, { accountId: 'acc_1', kind: 'waitlist_offer' }, sale);
+  const res = await handleCallback(db, stripeAt(sale), webhook(sale, paidSession(o, { payment_status: 'unpaid' })), sale);
+  assert.deepEqual(res, { ignored: true });
+  assert.deepEqual([await count('payment_events'), await count('passes'), await count('payments')], [1, 0, 0]);
+  assert.equal((await orderState(db, o.id, 'acc_1')).status, 'pending');
 });
