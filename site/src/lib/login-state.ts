@@ -28,6 +28,12 @@ export async function signedIn(): Promise<Me | null> {
   return me;
 }
 
+/** A page read the account again, after a payment for one: the header follows. */
+export function update(user: Me): void {
+  me = user;
+  announce();
+}
+
 /** Logs out. Returns false when the app could not confirm it, so the person stays signed in and can try again. */
 export async function signOut(): Promise<boolean> {
   if (!(await logout())) return false;

@@ -53,6 +53,12 @@ export async function fetchMe(send: Send = fetch): Promise<Me | null | 'unknown'
   }
 }
 
+/** What the header's counter shows. A paid pass counts as unlimited until it ends, also before it starts. */
+export function headerCredits(me: Pick<Me, 'credits' | 'pass'> | null, today: string): Me['credits'] {
+  if (me?.credits === undefined) return undefined;
+  return me.pass && today <= me.pass.validTo ? 'unlimited' : me.credits;
+}
+
 export async function logout(send: Send = fetch): Promise<boolean> {
   try {
     const r = await send(withBase('/api/logout'), {

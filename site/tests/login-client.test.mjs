@@ -2,7 +2,7 @@
 // flag that tells it this browser has logged in, so a visitor who never did costs no request on page load.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearHint, fetchMe, hasHint, login, logout, setHint } from '../src/lib/login.ts';
+import { clearHint, fetchMe, hasHint, headerCredits, login, logout, setHint } from '../src/lib/login.ts';
 
 const reply =
   (status, body = {}) =>
@@ -120,4 +120,16 @@ test('the hint holds no personal data', () => {
   setHint(s);
   const stored = [...['tockica.login-hint']].map((k) => s.getItem(k));
   assert.equal(stored[0], '1');
+});
+
+// Classes can be booked from 21 December, all of them inside a pass that starts on 7 January, so a pass shows as
+// unlimited as soon as it is paid.
+test('the header shows unlimited for a paid pass that has not ended, else the credits, and nothing while they are off', () => {
+  const pass = { validFrom: '2027-01-07', validTo: '2027-02-05' };
+  assert.equal(headerCredits({ credits: 0, pass }, '2026-12-22'), 'unlimited');
+  assert.equal(headerCredits({ credits: 3, pass }, '2027-02-05'), 'unlimited');
+  assert.equal(headerCredits({ credits: 3, pass }, '2027-02-06'), 3);
+  assert.equal(headerCredits({ credits: 0 }, '2026-12-22'), 0);
+  assert.equal(headerCredits({ pass }, '2026-12-22'), undefined);
+  assert.equal(headerCredits(null, '2026-12-22'), undefined);
 });

@@ -478,6 +478,14 @@ test('a pass bought for later shows its dates, not a zero, and the offer is gone
   await t.done();
 });
 
+test('the header shows unlimited for a pass that has not started yet', async () => {
+  const t = await buying({ me: { credits: 0, pass: PASS }, shop: { ...SHOP(), offer: null } });
+  await t.shows('od 7.1. do 5.2.');
+  await t.until(async () => /neograni/i.test(await header(t)), 'unlimited in the header');
+  assert.equal(await t.page.locator('#header [data-credits-infinity]').isVisible(), true);
+  await t.done();
+});
+
 test('buying sends one request, locks the other buttons, and goes to Stripe', async () => {
   const t = await buying();
   const first = t.root.locator('[data-buy="regular-5"]');
@@ -508,6 +516,7 @@ for (const [what, answer, says] of [
 }
 
 const notice = (t) => t.root.locator('[data-purchase-notice]');
+const header = (t) => t.page.locator('#header [data-credits-spoken]').textContent();
 const BACK = '/moj-racun?narudzba=or_1';
 
 test('back from Stripe: it waits until the app says paid, and only then says so', async () => {
@@ -515,6 +524,7 @@ test('back from Stripe: it waits until the app says paid, and only then says so'
   const t = await buying({ path: BACK, orders: [pending, pending, { ...pending, status: 'paid' }] });
   await t.until(async () => (await notice(t).innerText()).includes('Čekamo potvrdu uplate'), 'waiting');
   assert.ok(!(await t.text()).includes('Uplata je primljena'));
+  await t.until(async () => (await header(t)).startsWith('0 '), 'zero in the header before paying');
   t.app.me = { credits: 0, pass: PASS };
   for (let i = 0; i < 2; i++) {
     await wait(200);
@@ -526,6 +536,7 @@ test('back from Stripe: it waits until the app says paid, and only then says so'
     'the dates'
   );
   await t.shows('Neograničeno');
+  await t.until(async () => /neograni/i.test(await header(t)), 'the header follows the payment, without a reload');
   assert.equal(t.app.asked, 3);
   await t.done();
 });

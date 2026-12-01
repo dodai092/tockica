@@ -93,7 +93,7 @@ const words = {
   import { fetchMe, hasHint } from '~/lib/login';
   import type { Me } from '~/lib/login';
   import { bindLoginForms } from '~/lib/login-form';
-  import { currentUser, forget, restore, signOut } from '~/lib/login-state';
+  import { currentUser, forget, restore, signOut, update } from '~/lib/login-state';
 
   type Words = Record<string, string>;
   type Waiting = Mine['waitlist'][number];
@@ -414,6 +414,7 @@ const words = {
     const [me, shop] = await Promise.all([fetchMe(), readShop()]);
     if (mine !== reading) return;
     money = { me: me === 'unknown' ? money.me : me, shop };
+    if (me && me !== 'unknown') update(me);
     draw();
   }
 

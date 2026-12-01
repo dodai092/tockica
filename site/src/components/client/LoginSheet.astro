@@ -62,6 +62,7 @@ const view = 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1r
   import { navigate } from 'astro:transitions/client';
   import { bindLoginForms } from '~/lib/login-form';
   import { currentUser, onLoginChange, restore } from '~/lib/login-state';
+  import { headerCredits } from '~/lib/login';
   import type { Me } from '~/lib/login';
   import { bindSheet, closeSheet, openSheet } from '~/lib/sheet.js';
 
@@ -81,7 +82,8 @@ const view = 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1r
   function showCredits(user: Me | null) {
     const el = document.querySelector<HTMLElement>('[data-credits]');
     if (!el) return;
-    const credits = user?.credits;
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Zagreb' });
+    const credits = headerCredits(user, today);
     el.hidden = credits === undefined;
     if (credits === undefined) return;
     const unlimited = credits === 'unlimited';
