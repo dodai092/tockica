@@ -11,6 +11,7 @@ import { staffPasswordLinkHandler, staffPasswordHandler } from './staff-password
 import { staffAccessHandler, staffAccessEditHandler, staffAccessLinkHandler } from './staff-access-routes.js';
 import { bookingsHandler, cancelHandler, waitlistJoinHandler, waitlistLeaveHandler } from './booking-routes.js';
 import { checkinListHandler, rosterHandler, statusHandler, trainerClassesHandler, trainerRosterHandler } from './checkin-routes.js';
+import { creditLookupHandler, creditAddHandler, passGrantHandler, creditLogHandler } from './credit-admin-routes.js';
 import { handleHealth } from './health.js';
 import { scheduleHandler } from './public.js';
 import { signupLinkHandler, signupHandler, passwordLinkHandler, passwordResetHandler, loginHandler, logoutHandler, meHandler } from './auth-routes.js';
@@ -55,6 +56,10 @@ export function createRoute({ pool = getPool, auth = envAuth(process.env), now, 
   r.staff('/api/osoblje/pristup', ['owner'], use(staffAccessHandler));
   r.staff('/api/osoblje/pristup/izmjena', ['owner'], use(staffAccessEditHandler));
   r.staff('/api/osoblje/pristup/link', ['owner'], use(staffAccessLinkHandler, { needsAuth: true }));
+  r.staff('/api/osoblje/krediti', ['owner'], use(creditLookupHandler));
+  r.staff('/api/osoblje/krediti/dodaj', ['owner'], use(creditAddHandler));
+  r.staff('/api/osoblje/krediti/propusnica', ['owner'], use(passGrantHandler));
+  r.staff('/api/osoblje/krediti/zapisnik', ['owner'], use(creditLogHandler));
   r.customer('/api/logout', use(logoutHandler));
   r.customer('/api/me', use(meHandler));
   r.customer('/api/bookings', use(bookingsHandler));
