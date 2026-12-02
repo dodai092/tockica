@@ -77,27 +77,54 @@ test('a sweep before retry_after sends nothing, one after it sends, oldest first
   await add('first@x.test', 5);
   await add('second@x.test', 1);
   await sendPending(db, mailer(down), NOW);
+  // The first row is still waiting, so the second must not overtake it and the provider is not asked at all.
   const early = mailer();
-  // The first row waits, so the second goes out while the provider is back.
-  assert.equal((await sendPending(db, early, new Date(at(1)))).sent, 1);
-  assert.deepEqual(early.sent.map((s) => s.to), ['second@x.test']);
+  assert.deepEqual(await sendPending(db, early, new Date(at(1))), { sent: 0, retry: 0, failed: 0 });
+  assert.equal(early.sent.length, 0);
   const later = mailer();
-  assert.equal((await sendPending(db, later, new Date(at(2)))).sent, 1);
-  assert.deepEqual(later.sent.map((s) => s.to), ['first@x.test']);
+  assert.equal((await sendPending(db, later, new Date(at(2)))).sent, 2);
+  assert.deepEqual(later.sent.map((s) => s.to), ['first@x.test', 'second@x.test']);
   assert.equal((await sendPending(db, mailer(), new Date(at(3)))).sent, 0);
 });
 
-test('the wait doubles with every failed attempt', async () => {
+test('a long outage costs no mail its place: attempts do not fail a row, the wait stops at 30 minutes', async () => {
+  await add('first@x.test', 5);
+  await add('second@x.test', 1);
+  let t = 0;
+  let longest = 0;
+  for (let i = 0; i < 8; i += 1) {
+    await sendPending(db, mailer(down), new Date(at(t)));
+    const next = Math.round((new Date((await row('first@x.test')).retry_after).getTime() - NOW.getTime()) / 60000);
+    longest = Math.max(longest, next - t);
+    t = next;
+  }
+  assert.equal(longest, 30);
+  const first = await row('first@x.test');
+  assert.deepEqual([first.status, first.attempts], ['pending', 8]);
+  assert.equal((await row('second@x.test')).attempts, 0, 'the row behind it was never tried');
+  const back = mailer();
+  await sendPending(db, back, new Date(at(t)));
+  assert.deepEqual(back.sent.map((s) => s.to), ['first@x.test', 'second@x.test']);
+});
+
+test('the wait doubles with every failed attempt and stops at 30 minutes', async () => {
   await add('a@x.test', 1, { attempts: 3 });
   await sendPending(db, mailer(down), NOW);
   assert.equal(new Date((await row('a@x.test')).retry_after).toISOString(), at(16));
+  await db.exec(`update outbox set retry_after = null where to_email = 'a@x.test'`);
+  await sendPending(db, mailer(down), NOW);
+  assert.equal(new Date((await row('a@x.test')).retry_after).toISOString(), at(30));
 });
 
-test('the fifth failed attempt marks the row failed', async () => {
-  await add('a@x.test', 1, { attempts: 4 });
-  assert.deepEqual(await sendPending(db, mailer(down), NOW), { sent: 0, retry: 0, failed: 1 });
-  const r = await row('a@x.test');
-  assert.deepEqual([r.status, r.attempts, r.last_error], ['failed', 5, 'Brevo answered 503']);
+test('the fifth failed attempt of an unexpected error marks the row failed, an unreachable provider never does', async () => {
+  await add('bug@x.test', 1, { attempts: 4 });
+  const bug = mailer(() => { throw new TypeError('bug in the adapter'); });
+  assert.deepEqual(await sendPending(db, bug, NOW), { sent: 0, retry: 0, failed: 1 });
+  const r = await row('bug@x.test');
+  assert.deepEqual([r.status, r.attempts, r.last_error], ['failed', 5, 'bug in the adapter']);
+  await add('down@x.test', 1, { attempts: 4 });
+  assert.deepEqual(await sendPending(db, mailer(down), NOW), { sent: 0, retry: 1, failed: 0 });
+  assert.deepEqual([(await row('down@x.test')).status, (await row('down@x.test')).attempts], ['pending', 5]);
 });
 
 test('rows older than 48 hours are failed as too old and never sent', async () => {
@@ -125,14 +152,25 @@ test('limit stops the sweep', async () => {
   assert.equal((await sendPending(db, m, NOW)).sent, 3);
 });
 
-test('an unexpected error is counted as an attempt and does not block the mails behind it', async () => {
+test('an unexpected error is counted as an attempt and holds the mails behind it until it fails', async () => {
   await add('boom@x.test', 5);
   await add('fine@x.test', 1);
   const m = mailer((mail) => { if (mail.to === 'boom@x.test') throw new TypeError('bug in the adapter'); });
-  assert.deepEqual(await sendPending(db, m, NOW), { sent: 1, retry: 1, failed: 0 });
+  assert.deepEqual(await sendPending(db, m, NOW), { sent: 0, retry: 1, failed: 0 });
   const boom = await row('boom@x.test');
   assert.deepEqual([boom.status, boom.attempts, boom.last_error], ['pending', 1, 'bug in the adapter']);
+  assert.equal((await row('fine@x.test')).status, 'pending');
+  await db.exec(`update outbox set attempts = 4, retry_after = null where to_email = 'boom@x.test'`);
+  assert.deepEqual(await sendPending(db, m, NOW), { sent: 1, retry: 0, failed: 1 });
   assert.equal((await row('fine@x.test')).status, 'sent');
+});
+
+test('budgetMs stops the sweep when the time is used up, so a slow provider cannot outrun the function', async () => {
+  for (const n of [1, 2, 3, 4]) await add(`m${n}@x.test`, 10 - n);
+  const slow = { sent: [], send: async (mail) => { await new Promise((r) => setTimeout(r, 30)); slow.sent.push(mail); return { id: 'x' }; } };
+  const result = await sendPending(db, slow, NOW, { budgetMs: 40 });
+  assert.ok(result.sent >= 1 && result.sent < 4, `sent ${result.sent}`);
+  assert.equal((await sendPending(db, mailer(), NOW)).sent, 4 - result.sent);
 });
 
 test('outboxSummary counts by status, gives the age of the oldest pending mail and the last errors', async () => {

@@ -4,13 +4,17 @@ import { inTransaction } from './db/tx.js';
 import { renderMail, MailError } from './mailer.js';
 
 const MAX_AGE_MS = 48 * 3600 * 1000; // a confirmation two days late only confuses
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 5; // for an unexpected error. An unreachable provider is not the mail's fault: it waits, up to MAX_AGE_MS
+const MAX_WAIT_MINUTES = 30;
 
 /**
  * One sweep. Returns how many mails were sent, left for a later try, and given up on. A crash between the provider's
  * answer and the commit can send one mail twice: the provider has no idempotency key, so that is accepted.
+ * Mail goes out in order: if the oldest pending mail is waiting for its next try, the sweep ends. `budgetMs` ends the
+ * sweep when that much real time has passed, so a slow provider cannot run the function past its time limit.
  */
-export async function sendPending(db, mailer, now = new Date(), { limit = 20 } = {}) {
+export async function sendPending(db, mailer, now = new Date(), { limit = 20, budgetMs = Infinity } = {}) {
+  const started = Date.now();
   const result = { sent: 0, retry: 0, failed: 0 };
   const tooOld = await db.query(
     `update outbox set status = 'failed', last_error = 'too old' where status = 'pending' and created_at < $1 returning id`,
@@ -18,16 +22,15 @@ export async function sendPending(db, mailer, now = new Date(), { limit = 20 } =
   );
   result.failed += tooOld.rows.length;
 
-  for (let i = 0; i < limit; i += 1) {
+  for (let i = 0; i < limit && Date.now() - started < budgetMs; i += 1) {
     const outcome = await inTransaction(db, async (tx) => {
       const row = (
         await tx.query(
-          `select * from outbox where status = 'pending' and (retry_after is null or retry_after <= $1)
-            order by created_at, id limit 1 for update skip locked`,
-          [now.toISOString()]
+          `select * from outbox where status = 'pending' order by created_at, id limit 1 for update skip locked`
         )
       ).rows[0];
       if (!row) return 'empty';
+      if (row.retry_after && new Date(row.retry_after) > now) return 'empty'; // still waiting, and nothing may pass it
       try {
         const { text, html } = renderMail({ body: row.body, actionLabel: row.action_label, actionUrl: row.action_url });
         await mailer.send({ from: row.from_email, to: row.to_email, subject: row.subject, text, html });
@@ -41,13 +44,14 @@ export async function sendPending(db, mailer, now = new Date(), { limit = 20 } =
         }
         // The provider could not be reached, or something unexpected broke. Either way the row waits and is counted.
         const attempts = row.attempts + 1;
-        if (attempts >= MAX_ATTEMPTS) {
+        const unreachable = e instanceof MailError;
+        if (!unreachable && attempts >= MAX_ATTEMPTS) {
           await tx.query(`update outbox set status = 'failed', attempts = $2, last_error = $3 where id = $1`, [row.id, attempts, error]);
           return 'failed';
         }
-        const retryAfter = new Date(now.getTime() + 2 ** attempts * 60000).toISOString();
+        const retryAfter = new Date(now.getTime() + Math.min(2 ** attempts, MAX_WAIT_MINUTES) * 60000).toISOString();
         await tx.query(`update outbox set attempts = $2, last_error = $3, retry_after = $4 where id = $1`, [row.id, attempts, error, retryAfter]);
-        return e instanceof MailError ? 'down' : 'retry';
+        return unreachable ? 'down' : 'retry';
       }
     });
     if (outcome === 'empty') break;

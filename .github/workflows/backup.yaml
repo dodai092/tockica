@@ -69,7 +69,7 @@ jobs:
 
       - name: Write the manifest
         run: |
-          npm ci --prefix app
+          npm ci --prefix app --ignore-scripts --omit=dev
           DATABASE_URL="$PGURL" node app/scripts/backup-manifest.js > manifest.json
           # Without the login users a restored database has nobody who can sign in.
           jq -e 'has("auth_users")' manifest.json > /dev/null

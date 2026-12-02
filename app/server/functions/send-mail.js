@@ -5,7 +5,8 @@ import { getPool } from '../db/pool.js';
 import { createMailer } from '../mailer.js';
 import { sendPending } from '../outbox-sender.js';
 
-const PER_SWEEP = 40; // one connection is reused, so this stays well inside the function's time
+const PER_SWEEP = 40;
+const BUDGET_MS = 15000; // scheduled functions are cut off at 30 seconds, and a mail sent just before the cut would go out twice
 
 export const sendMail = ({ pool = getPool, env = process.env, makeMailer = createMailer, now = () => new Date() } = {}) =>
   async () => {
@@ -14,7 +15,7 @@ export const sendMail = ({ pool = getPool, env = process.env, makeMailer = creat
     if (!env.MAIL_SMTP_HOST || !env.MAIL_SMTP_USER || !env.MAIL_SMTP_PASSWORD) return new Response('No mail settings', { status: 503 });
     const mailer = makeMailer({ host: env.MAIL_SMTP_HOST, port: env.MAIL_SMTP_PORT || 587, user: env.MAIL_SMTP_USER, password: env.MAIL_SMTP_PASSWORD });
     try {
-      const result = await sendPending(db, mailer, now(), { limit: PER_SWEEP });
+      const result = await sendPending(db, mailer, now(), { limit: PER_SWEEP, budgetMs: BUDGET_MS });
       if (result.failed > 0) console.error(`${result.failed} mail(s) in the outbox failed or were too old. Run npm run outbox to see why.`);
       return Response.json(result);
     } finally {

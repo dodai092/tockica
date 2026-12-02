@@ -127,7 +127,7 @@ function fakeSmtp(rcptAnswer = '250 ok') {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, received, port: server.address().port })));
 }
 const mailFor = { from: 'info@tockicanai.hr', to: 'ana@x.test', subject: 'Rezervirano', text: 'Bok Ana', html: '<p>Bok Ana</p>' };
-const smtpFor = (port) => createMailer({ host: '127.0.0.1', port, user: 'user-1', password: 'pw-secret-9' });
+const smtpFor = (port) => createMailer({ host: '127.0.0.1', port, user: 'user-1', password: 'pw-secret-9', requireTLS: false });
 
 test('against a real SMTP conversation: logs in, and delivers the mail with both bodies', async () => {
   const { server, received, port } = await fakeSmtp();
@@ -166,5 +166,17 @@ test('against a real SMTP conversation: a refused recipient is rejected, a busy 
     await assert.rejects(mailer.send(mailFor), (e) => e instanceof MailError && e.kind === 'unavailable' && !e.message.includes('pw-secret-9'));
   } finally {
     mailer.close();
+  }
+});
+
+test('by default the password is never sent in clear text: a server that offers no STARTTLS gets no login', async () => {
+  const { server, received, port } = await fakeSmtp();
+  const mailer = createMailer({ host: '127.0.0.1', port, user: 'user-1', password: 'pw-secret-9' });
+  try {
+    await assert.rejects(mailer.send(mailFor), (e) => e instanceof MailError && e.kind === 'unavailable' && !e.message.includes('pw-secret-9'));
+    assert.equal(received.length, 0);
+  } finally {
+    mailer.close();
+    server.close();
   }
 });

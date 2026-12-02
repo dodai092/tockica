@@ -34,16 +34,17 @@ export function renderMail({ body, actionLabel, actionUrl }) {
 
 /**
  * Sends over SMTP (Antun, 2026-12-02): any provider's relay works with the same settings, and Supabase's login mail uses
- * the same host, user and password. One connection is reused for the whole sweep, so close() it afterwards.
+ * the same host, user and password. Without TLS nothing is sent, not even the login. One connection is reused for the whole sweep, so close() it afterwards.
  * `transport` is for tests, it replaces nodemailer.
  */
-export function createMailer({ host, port = 587, user, password, senderName = 'Točkica na i', transport }) {
+export function createMailer({ host, port = 587, user, password, senderName = 'Točkica na i', requireTLS = Number(port) !== 465, transport }) {
   const smtp =
     transport ??
     nodemailer.createTransport({
       host,
       port: Number(port),
       secure: Number(port) === 465,
+      requireTLS, // the login is never sent before the connection is encrypted
       auth: { user, pass: password },
       pool: true,
       maxConnections: 1,
