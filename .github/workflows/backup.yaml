@@ -1,0 +1,90 @@
+name: Backup
+
+# Nightly dump of the booking database (plan 2026-12-02, Task 5). Supabase Free has no backups, and its terms make backups
+# the customer's job (ADR 0005). Two dumps, encrypted with age before they leave the runner, then uploaded to a private
+# EU bucket. The repo is public: no uploaded artifacts, no shell tracing, nothing personal in the log.
+# Restore with app/scripts/restore.sh. A backup counts only after the restore drill in the plan has passed once.
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    name: Dump, encrypt, upload
+    # The nightly run waits until the secrets exist: set the repository variable BACKUP_ENABLED to true (plan, Task 6).
+    # A manual run always works.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.BACKUP_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PGURL: ${{ secrets.BACKUP_DATABASE_URL }}
+      AGE_RECIPIENTS: ${{ secrets.BACKUP_AGE_RECIPIENTS }}
+      S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET }}
+      AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check that the secrets are set
+        run: |
+          for v in PGURL AGE_RECIPIENTS S3_ENDPOINT S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION; do
+            [ -n "${!v}" ] || { echo "Secret for $v is not set"; exit 1; }
+          done
+
+      - name: Install age and the pg_dump that matches the server
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          major=$(( $(psql "$PGURL" -tAc 'show server_version_num') / 10000 ))
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-$major"
+          echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
+
+      - name: Dump
+        run: |
+          pg_dump "$PGURL" --format=custom --schema=public --no-owner --no-privileges --file=public.pgc
+          pg_dump "$PGURL" --format=custom --data-only --table=auth.users --table=auth.identities --file=auth.pgc
+          size=$(wc -c < public.pgc)
+          [ "$size" -ge 10240 ] || { echo "public dump is only $size bytes"; exit 1; }
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Write the manifest
+        run: |
+          npm ci --prefix app
+          DATABASE_URL="$PGURL" node app/scripts/backup-manifest.js > manifest.json
+          # Without the login users a restored database has nobody who can sign in.
+          jq -e 'has("auth_users")' manifest.json > /dev/null
+
+      - name: Encrypt
+        run: |
+          printf '%s\n' "$AGE_RECIPIENTS" > recipients.txt
+          age -R recipients.txt -o public.pgc.age public.pgc
+          age -R recipients.txt -o auth.pgc.age auth.pgc
+          rm -f public.pgc auth.pgc recipients.txt
+
+      - name: Upload
+        run: |
+          day=$(date -u +%F)
+          for f in public.pgc.age auth.pgc.age manifest.json; do
+            aws s3 cp "$f" "s3://$S3_BUCKET/tockica/$day.$f" --endpoint-url "$S3_ENDPOINT" --only-show-errors
+            aws s3 ls "s3://$S3_BUCKET/tockica/$day.$f" --endpoint-url "$S3_ENDPOINT" > /dev/null
+          done
