@@ -4,12 +4,15 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { OrderError, PAGE_AFTER_ORDER_SECONDS } from './orders.js';
 
 const SESSIONS_URL = 'https://api.stripe.com/v1/checkout/sessions';
+// Every request names its API version, so a change of the account's default cannot change what Stripe accepts.
+const API_VERSION = '2026-09-30.endive';
 
 export async function createCheckout({ secretKey, order, description, successUrl, cancelUrl, fetchFn = fetch }) {
   const form = new URLSearchParams({
     mode: 'payment',
     // Cards only (Apple Pay and Google Pay count as cards). A delayed method would report "paid" in another event.
-    'payment_method_types[0]': 'card',
+    // payment_method_types was removed from Checkout in API 2026-09-30, Stripe now answers 400 to it.
+    'allowed_payment_method_types[0]': 'card',
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(order.amount_cents),
     'line_items[0][price_data][product_data][name]': description,
@@ -29,7 +32,7 @@ export async function createCheckout({ secretKey, order, description, successUrl
   try {
     res = await fetchFn(SESSIONS_URL, {
       method: 'POST',
-      headers: { authorization: `Bearer ${secretKey}`, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { authorization: `Bearer ${secretKey}`, 'stripe-version': API_VERSION, 'content-type': 'application/x-www-form-urlencoded' },
       body: form,
       signal: AbortSignal.timeout(8000),
     });
@@ -49,7 +52,7 @@ export async function expireCheckout({ secretKey, sessionId, fetchFn = fetch }) 
   try {
     const res = await fetchFn(`${SESSIONS_URL}/${encodeURIComponent(sessionId)}/expire`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${secretKey}` },
+      headers: { authorization: `Bearer ${secretKey}`, 'stripe-version': API_VERSION },
       // Short: opening the new page follows in the same request, and Netlify cuts it at 10 s.
       signal: AbortSignal.timeout(3000),
     });

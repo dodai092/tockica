@@ -64,9 +64,12 @@ test('createCheckout sends the amount, order id and expiry, and returns the url'
   assert.equal(init.method, 'POST');
   assert.equal(init.headers.authorization, 'Bearer sk_test_x');
   assert.equal(init.headers['content-type'], 'application/x-www-form-urlencoded');
+  // Pinned, so a change of the account's default API version cannot change what Stripe accepts.
+  assert.equal(init.headers['stripe-version'], '2026-09-30.endive');
   assert.deepEqual(Object.fromEntries(new URLSearchParams(String(init.body))), {
     mode: 'payment',
-    'payment_method_types[0]': 'card',
+    // Stripe removed payment_method_types from Checkout in API 2026-09-30 (a 400 error found in the sandbox 2026-12-02).
+    'allowed_payment_method_types[0]': 'card',
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': '6500',
     'line_items[0][price_data][product_data][name]': '5 dolazaka',
@@ -94,9 +97,9 @@ test('createCheckout says provider_unavailable when Stripe refuses or cannot be 
 test('expireCheckout closes the session, and says no when Stripe refuses or cannot be reached', async (t) => {
   t.mock.method(console, 'error', () => {});
   const sent = [];
-  const close = (answer) => expireCheckout({ secretKey: 'sk_test_x', sessionId: 'cs_1', fetchFn: async (url, init) => (sent.push([url, init.method, init.headers.authorization]), answer()) });
+  const close = (answer) => expireCheckout({ secretKey: 'sk_test_x', sessionId: 'cs_1', fetchFn: async (url, init) => (sent.push([url, init.method, init.headers.authorization, init.headers['stripe-version']]), answer()) });
   assert.equal(await close(() => Response.json({ status: 'expired' })), true);
-  assert.deepEqual(sent[0], ['https://api.stripe.com/v1/checkout/sessions/cs_1/expire', 'POST', 'Bearer sk_test_x']);
+  assert.deepEqual(sent[0], ['https://api.stripe.com/v1/checkout/sessions/cs_1/expire', 'POST', 'Bearer sk_test_x', '2026-09-30.endive']);
   assert.equal(await close(() => Response.json({ error: { message: 'not open' } }, { status: 400 })), false);
   assert.equal(await close(() => { throw new Error('offline'); }), false);
 });
