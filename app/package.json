@@ -9,6 +9,7 @@
     "staff": "node --env-file=.env scripts/staff.js",
     "packs": "node --env-file=.env scripts/packs.js",
     "outbox": "node --env-file=.env scripts/outbox.js",
+    "manifest": "node --env-file=.env scripts/backup-manifest.js",
     "dev": "node --env-file=.env server/dev.js"
   },
   "devDependencies": {
