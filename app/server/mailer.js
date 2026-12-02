@@ -1,5 +1,6 @@
-// What a booking mail looks like on its way out (plan 2026-12-02): the text from the rules, as plain text and as html.
-// The provider adapter, createMailer, lives here too once the provider is chosen.
+// What a booking mail looks like on its way out (plan 2026-12-02): the text from the rules, as plain text and as html,
+// and the sender that puts it on the wire.
+import nodemailer from 'nodemailer';
 
 /** The provider refused the mail for good ('rejected') or could not be reached right now ('unavailable'). */
 export class MailError extends Error {
@@ -32,9 +33,44 @@ export function renderMail({ body, actionLabel, actionUrl }) {
 }
 
 /**
- * The adapter for the chosen mail provider. Not written yet: Antun has not chosen between a provider's web API and
- * plain SMTP. Until then, asking for a mailer fails, and the outbox keeps its mail.
+ * Sends over SMTP (Antun, 2026-12-02): any provider's relay works with the same settings, and Supabase's login mail uses
+ * the same host, user and password. One connection is reused for the whole sweep, so close() it afterwards.
+ * `transport` is for tests, it replaces nodemailer.
  */
-export function createMailer() {
-  throw new Error('No mail provider chosen yet');
+export function createMailer({ host, port = 587, user, password, senderName = 'Točkica na i', transport }) {
+  const smtp =
+    transport ??
+    nodemailer.createTransport({
+      host,
+      port: Number(port),
+      secure: Number(port) === 465,
+      auth: { user, pass: password },
+      pool: true,
+      maxConnections: 1,
+      connectionTimeout: 6000,
+      greetingTimeout: 6000,
+      socketTimeout: 6000,
+    });
+  return {
+    async send({ from, to, subject, text, html }) {
+      try {
+        const info = await smtp.sendMail({ from: { name: senderName, address: from }, to, subject, text, html });
+        return { id: info.messageId };
+      } catch (e) {
+        throw asMailError(e);
+      }
+    },
+    close: () => smtp.close?.(),
+  };
+}
+
+// Only a refused recipient is final: the server says 550, 551 or 553, or nodemailer itself cannot use the address and
+// there was no server answer. nodemailer marks every recipient failure EENVELOPE, also a temporary 451, so the code
+// alone says nothing. A busy server, a quota, a bad login and a lost connection are not the mail's fault: it waits for
+// another try. The text is what the server answered, never nodemailer's own message, which can carry login details.
+function asMailError(e) {
+  const code = e?.responseCode;
+  const rejected = [550, 551, 553].includes(code) || (e?.code === 'EENVELOPE' && code === undefined);
+  const said = e?.response ?? ([code, e?.code].filter(Boolean).join(' ') || 'no answer');
+  return new MailError(rejected ? 'rejected' : 'unavailable', `SMTP ${said}`.replace(/\s+/g, ' ').slice(0, 300));
 }
