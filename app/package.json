@@ -8,6 +8,7 @@
     "migrate": "node --env-file=.env server/db/migrate.js",
     "staff": "node --env-file=.env scripts/staff.js",
     "packs": "node --env-file=.env scripts/packs.js",
+    "outbox": "node --env-file=.env scripts/outbox.js",
     "dev": "node --env-file=.env server/dev.js"
   },
   "devDependencies": {

@@ -59,3 +59,17 @@ export async function sendPending(db, mailer, now = new Date(), { limit = 20 } =
   }
   return result;
 }
+
+/** For Antun and the function log: how much mail is waiting, how long the oldest has waited, and why mail failed. */
+export async function outboxSummary(db, now = new Date()) {
+  const counts = Object.fromEntries((await db.query('select status, count(*)::int as n from outbox group by status')).rows.map((r) => [r.status, r.n]));
+  const oldest = (await db.query(`select min(created_at) as at from outbox where status = 'pending'`)).rows[0].at;
+  const errors = (await db.query('select last_error from outbox where last_error is not null order by id desc limit 5')).rows;
+  return {
+    pending: counts.pending ?? 0,
+    sent: counts.sent ?? 0,
+    failed: counts.failed ?? 0,
+    oldestPendingMinutes: oldest ? Math.floor((now.getTime() - new Date(oldest).getTime()) / 60000) : null,
+    lastErrors: errors.map((r) => r.last_error),
+  };
+}

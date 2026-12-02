@@ -3,7 +3,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { openTestDb } from './db.js';
-import { sendPending } from '../server/outbox-sender.js';
+import { sendPending, outboxSummary } from '../server/outbox-sender.js';
 import { MailError } from '../server/mailer.js';
 
 let db;
@@ -133,4 +133,26 @@ test('an unexpected error is counted as an attempt and does not block the mails 
   const boom = await row('boom@x.test');
   assert.deepEqual([boom.status, boom.attempts, boom.last_error], ['pending', 1, 'bug in the adapter']);
   assert.equal((await row('fine@x.test')).status, 'sent');
+});
+
+test('outboxSummary counts by status, gives the age of the oldest pending mail and the last errors', async () => {
+  await add('a@x.test', 90);
+  await add('b@x.test', 5);
+  await add('c@x.test', 3);
+  await db.exec(`update outbox set status = 'sent' where to_email = 'c@x.test'`);
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    await add(`f${n}@x.test`, 20 - n);
+    await db.query(`update outbox set status = 'failed', last_error = $2 where to_email = $1`, [`f${n}@x.test`, `error ${n}`]);
+  }
+  assert.deepEqual(await outboxSummary(db, NOW), {
+    pending: 2,
+    sent: 1,
+    failed: 6,
+    oldestPendingMinutes: 90,
+    lastErrors: ['error 6', 'error 5', 'error 4', 'error 3', 'error 2'],
+  });
+});
+
+test('outboxSummary of an empty outbox', async () => {
+  assert.deepEqual(await outboxSummary(db, NOW), { pending: 0, sent: 0, failed: 0, oldestPendingMinutes: null, lastErrors: [] });
 });

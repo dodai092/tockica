@@ -30,3 +30,11 @@ export function renderMail({ body, actionLabel, actionUrl }) {
   const html = `<!doctype html><html lang="hr"><body style="margin:0;padding:24px;font:16px/1.5 Arial,sans-serif;color:${SLATE}">${paragraphs}${button}</body></html>`;
   return { text, html };
 }
+
+/**
+ * The adapter for the chosen mail provider. Not written yet: Antun has not chosen between a provider's web API and
+ * plain SMTP. Until then, asking for a mailer fails, and the outbox keeps its mail.
+ */
+export function createMailer() {
+  throw new Error('No mail provider chosen yet');
+}
